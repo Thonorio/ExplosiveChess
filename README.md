@@ -53,6 +53,22 @@ npm run lint     # Type-check with TypeScript
 npm run build    # Build production bundle
 ```
 
+## Run with Docker
+
+Spin up the compiled production `dist/` bundle in any environment using the multi-stage `Dockerfile` (Node 22 build → lightweight Nginx):
+
+```bash
+# Using Docker Compose (serves on http://localhost:3000)
+docker compose up --build
+
+# Or use a custom port
+PORT=8080 docker compose up --build
+
+# Or with plain Docker CLI
+docker build -t volatile-chess .
+docker run --rm -p 3000:80 volatile-chess
+```
+
 ## License
 
 This project is licensed under the **[Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)](./LICENSE)** license.

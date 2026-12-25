@@ -1,0 +1,16 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.playwright-cli
+.aistudio
+docs
+coverage
+*.log
+README.md
+LICENSE
+SPEC.md
+bun.lock

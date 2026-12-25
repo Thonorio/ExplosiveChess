@@ -1,0 +1,10 @@
+services:
+  volatile-chess:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: volatile-chess:latest
+    container_name: volatile-chess
+    ports:
+      - "${PORT:-3000}:80"
+    restart: unless-stopped
