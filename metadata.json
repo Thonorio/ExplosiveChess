@@ -1,0 +1,6 @@
+{
+  "name": "Volatile Chess",
+  "description": "Fast-paced 3D tactical chess roguelike where every capture triggers a 3x3 blast and explosive chain reactions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
