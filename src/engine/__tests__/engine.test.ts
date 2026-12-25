@@ -505,20 +505,29 @@ test('King initiated capture takes zero damage across chains (ending Rook-vs-Kin
   assert.equal(kingAfter!.hp, 1);
   assert.deepEqual(kingAfter!.pos, { x: 4, y: 4 });
 
-  // 2. King capturing an Armored 2-HP Rook deals 1 damage and recoils cleanly with zero self-damage
+  // 2. King initiating a direct capture deletes ALL shields & armor on the target piece and destroys it outright,
+  //    while an indirect armored enemy on the blast edge still takes normal 1 HP damage
   const kingVsArmored = makeTestState({
     pieces: [
       makePiece('p_king', 'player', 'king', 4, 3),
-      makePiece('e_armored_rook', 'enemy', 'rook', 4, 4, 2),
+      { ...makePiece('e_armored_rook', 'enemy', 'rook', 4, 4, 3), shielded: true },
+      makePiece('e_side_armor', 'enemy', 'knight', 5, 4, 2),
     ],
   });
   const armoredDet = resolveDetonation(kingVsArmored, 'p_king', { x: 4, y: 4 });
-  const kRecoiled = armoredDet.nextPieces.find((p) => p.id === 'p_king');
-  const rDamaged = armoredDet.nextPieces.find((p) => p.id === 'e_armored_rook');
-  assert.ok(kRecoiled && rDamaged);
-  assert.equal(kRecoiled!.hp, 1);
-  assert.deepEqual(kRecoiled!.pos, { x: 4, y: 3 });
-  assert.equal(rDamaged!.hp, 1);
+  const kingAfterShatter = armoredDet.nextPieces.find((p) => p.id === 'p_king');
+  const rookAfterShatter = armoredDet.nextPieces.find((p) => p.id === 'e_armored_rook');
+  const sideArmorAfter = armoredDet.nextPieces.find((p) => p.id === 'e_side_armor');
+  assert.ok(kingAfterShatter, 'King must survive its own shield-shattering capture');
+  assert.equal(kingAfterShatter!.hp, 1);
+  assert.deepEqual(kingAfterShatter!.pos, { x: 4, y: 4 });
+  assert.equal(
+    rookAfterShatter,
+    undefined,
+    'King direct capture must delete all shields/armor and destroy the target immediately',
+  );
+  assert.ok(sideArmorAfter, 'Indirect armored enemy on blast edge should still absorb 1 hit');
+  assert.equal(sideArmorAfter!.hp, 1);
 
   // 3. Initiation is all that matters: ANY player-initiated capture (even a 2-step Volatile Core chain
   //    triggered by another friendly piece!) NEVER damages or kills the Player King, whereas an

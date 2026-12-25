@@ -21,6 +21,25 @@ import {
 } from '../engine/types';
 
 const STORAGE_KEY = 'volatile_chess_records_v1';
+const RULES_SEEN_KEY = 'volatile_chess_rules_seen_v1';
+
+function loadRulesSeen(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(RULES_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveRulesSeen(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(RULES_SEEN_KEY, '1');
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface PersistedRecords {
   bestFloor: number;
@@ -94,9 +113,13 @@ interface GameStore {
   records: PersistedRecords;
   stageSelectOpen: boolean;
   launchMode: 'campaign' | 'endless';
+  rulesOpen: boolean;
+  rulesFirstTime: boolean;
 
   setStageSelectOpen: (open: boolean) => void;
   setLaunchMode: (mode: 'campaign' | 'endless') => void;
+  openRules: () => void;
+  dismissRules: () => void;
   startStage: (floor: number) => void;
   retryCurrentFloor: () => void;
   startGame: () => void;
@@ -168,6 +191,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
   records: initialRecords,
   stageSelectOpen: false,
   launchMode: 'campaign',
+  rulesOpen: false,
+  rulesFirstTime: false,
 
   setStageSelectOpen: (open: boolean) => {
     audio.unlock();
@@ -179,6 +204,26 @@ export const useGameStore = create<GameStore>((set, get) => ({
     audio.unlock();
     audio.playUiClick(mode === 'endless' ? 920 : 1040);
     set({ launchMode: mode });
+  },
+
+  openRules: () => {
+    audio.unlock();
+    audio.playUiClick(960);
+    set({ rulesOpen: true, rulesFirstTime: false });
+  },
+
+  dismissRules: () => {
+    audio.unlock();
+    audio.playUiClick(1040);
+    saveRulesSeen();
+    const { game, rulesFirstTime } = get();
+    const now = Date.now();
+    const shouldResetTimer = rulesFirstTime && game.phase === 'playing' && game.turn === 1;
+    set({
+      rulesOpen: false,
+      rulesFirstTime: false,
+      ...(shouldResetTimer ? { floorStartTimeMs: now, runStartTimeMs: now } : {}),
+    });
   },
 
   startStage: (floor: number) => {
@@ -193,10 +238,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
       startInPlaying: true,
       startFloor: floor,
     });
+    const shouldShowRules = !loadRulesSeen();
     set({
       game: nextGame,
       turnActor: 'player',
       stageSelectOpen: false,
+      rulesOpen: shouldShowRules,
+      rulesFirstTime: shouldShowRules,
       selectedPieceId: null,
       selectedReserveIndex: null,
       hoveredCoord: null,
@@ -234,10 +282,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
         ? { ...current, phase: 'playing' as const }
         : restartRun(current);
 
+    const shouldShowRules = !loadRulesSeen();
     set({
       game: nextGame,
       turnActor: 'player',
       stageSelectOpen: false,
+      rulesOpen: shouldShowRules,
+      rulesFirstTime: shouldShowRules,
       selectedPieceId: null,
       selectedReserveIndex: null,
       hoveredCoord: null,
@@ -292,6 +343,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       game: nextGame,
       turnActor: 'player',
       stageSelectOpen: false,
+      rulesOpen: false,
+      rulesFirstTime: false,
       selectedPieceId: null,
       selectedReserveIndex: null,
       hoveredCoord: null,

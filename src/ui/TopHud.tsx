@@ -6,6 +6,7 @@ export function TopHud() {
   const floor = useGameStore((s) => s.game.floor);
   const stageName = useGameStore((s) => s.game.stageName);
   const phase = useGameStore((s) => s.game.phase);
+  const rulesOpen = useGameStore((s) => s.rulesOpen);
   const floorStartTimeMs = useGameStore((s) => s.floorStartTimeMs);
   const muted = useGameStore((s) => s.muted);
   const restart = useGameStore((s) => s.restart);
@@ -16,7 +17,7 @@ export function TopHud() {
 
   // Update sub-second floor timer directly on DOM ref (zero React re-renders)
   useEffect(() => {
-    if (phase !== 'playing') return;
+    if (phase !== 'playing' || rulesOpen) return;
     const updateTimer = () => {
       if (!timerRef.current) return;
       const elapsed = Math.max(0, (Date.now() - floorStartTimeMs) / 1000);
@@ -25,7 +26,7 @@ export function TopHud() {
     updateTimer();
     const id = window.setInterval(updateTimer, 100);
     return () => window.clearInterval(id);
-  }, [phase, floorStartTimeMs]);
+  }, [phase, rulesOpen, floorStartTimeMs]);
 
   return (
     <header className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex items-start justify-between px-4 md:px-6">

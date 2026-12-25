@@ -9,6 +9,7 @@ export function PauseOverlay() {
   const restart = useGameStore((s) => s.restart);
   const returnToTitle = useGameStore((s) => s.returnToTitle);
   const setStageSelectOpen = useGameStore((s) => s.setStageSelectOpen);
+  const openRules = useGameStore((s) => s.openRules);
 
   return (
     <div
@@ -93,16 +94,28 @@ export function PauseOverlay() {
           >
             Resume
           </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              setStageSelectOpen(true);
-            }}
-            className="w-full py-2 text-xs font-mono font-semibold tracking-[0.12em] uppercase border border-[#8C703E] bg-[#1B2230] text-[#F2D99C] hover:border-[#E6C882] hover:text-[#FFF0C6] transition-colors cursor-pointer"
-          >
-            Select Stage (1–15)
-          </button>
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setStageSelectOpen(true);
+              }}
+              className="py-2 text-xs font-mono font-semibold tracking-[0.08em] uppercase border border-[#8C703E] bg-[#1B2230] text-[#F2D99C] hover:border-[#E6C882] hover:text-[#FFF0C6] transition-colors cursor-pointer"
+            >
+              Stages (1–15)
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                openRules();
+              }}
+              className="py-2 text-xs font-mono font-semibold tracking-[0.08em] uppercase border border-[#8C703E] bg-[#1B2230] text-[#F2D99C] hover:border-[#E6C882] hover:text-[#FFF0C6] transition-colors cursor-pointer"
+            >
+              How to Play
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"

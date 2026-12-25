@@ -524,27 +524,27 @@ export function SceneCanvas() {
       if (now - lastHoverRaycastMs < 24) return;
       lastHoverRaycastMs = now;
 
-      const phase = useGameStore.getState().game.phase;
-      if (phase !== 'playing') {
+      const st = useGameStore.getState();
+      if (st.game.phase !== 'playing' || st.rulesOpen) {
         board.setHoveredCoord(null);
         return;
       }
 
       const coord = pickCoordFromEvent(e.clientX, e.clientY);
       board.setHoveredCoord(coord);
-      useGameStore.getState().hoverCoord(coord);
+      st.hoverCoord(coord);
       renderer.domElement.style.cursor = coord ? 'pointer' : 'default';
     };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
-      const phase = useGameStore.getState().game.phase;
-      if (phase !== 'playing') return;
+      const st = useGameStore.getState();
+      if (st.game.phase !== 'playing' || st.rulesOpen) return;
       const coord = pickCoordFromEvent(e.clientX, e.clientY);
       if (coord) {
-        useGameStore.getState().selectCoord(coord);
+        st.selectCoord(coord);
       } else {
-        useGameStore.getState().clearSelection();
+        st.clearSelection();
       }
     };
 

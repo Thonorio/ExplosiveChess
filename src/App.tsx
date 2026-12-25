@@ -5,6 +5,7 @@ import { DraftOverlay } from './ui/DraftOverlay';
 import { GameOverOverlay } from './ui/GameOverOverlay';
 import { PauseOverlay } from './ui/PauseOverlay';
 import { ReserveDock } from './ui/ReserveDock';
+import { RulesOverlay } from './ui/RulesOverlay';
 import { StageSelectOverlay } from './ui/StageSelectOverlay';
 import { TitleOverlay } from './ui/TitleOverlay';
 import { TopHud } from './ui/TopHud';
@@ -15,6 +16,7 @@ export default function App() {
   const stageName = useGameStore((s) => s.game.stageName);
   const score = useGameStore((s) => s.game.score);
   const stageSelectOpen = useGameStore((s) => s.stageSelectOpen);
+  const rulesOpen = useGameStore((s) => s.rulesOpen);
   const enemiesCount = useGameStore(
     (s) => s.game.pieces.filter((p) => p.team === 'enemy').length,
   );
@@ -26,13 +28,22 @@ export default function App() {
     document.body.dataset.stage = stageName;
     document.body.dataset.score = String(score);
     document.body.dataset.enemies = String(enemiesCount);
-  }, [phase, floor, stageName, score, enemiesCount]);
+    document.body.dataset.rules = rulesOpen ? 'open' : 'closed';
+  }, [phase, floor, stageName, score, enemiesCount, rulesOpen]);
 
   // Global keyboard shortcuts (1-3 reserve/draft, R/Space instant restart, Enter/Space start, Esc close/deselect/pause, P pause, M mute)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
       const store = useGameStore.getState();
+
+      if (store.rulesOpen) {
+        if (e.key === 'Escape' || e.key === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          store.dismissRules();
+        }
+        return;
+      }
 
       if (store.stageSelectOpen) {
         if (e.key === 'Escape') {
@@ -137,6 +148,7 @@ export default function App() {
       {phase === 'paused' && <PauseOverlay />}
       {phase === 'gameover' && <GameOverOverlay />}
       {stageSelectOpen && <StageSelectOverlay />}
+      {rulesOpen && <RulesOverlay />}
     </main>
   );
 }

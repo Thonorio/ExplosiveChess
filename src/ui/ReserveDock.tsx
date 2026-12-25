@@ -10,6 +10,7 @@ export function ReserveDock() {
   const blastMode = useGameStore((s) => s.game.blastMode);
   const selectedPieceId = useGameStore((s) => s.selectedPieceId);
   const selectedReserveIndex = useGameStore((s) => s.selectedReserveIndex);
+  const hoveredCoord = useGameStore((s) => s.hoveredCoord);
   const blastPreview = useGameStore((s) => s.blastPreview);
   const pieces = useGameStore((s) => s.game.pieces);
   const phase = useGameStore((s) => s.game.phase);
@@ -25,6 +26,18 @@ export function ReserveDock() {
     Boolean(blastPreview && !blastPreview.kingInDanger) &&
     selectedPiece?.team === 'player' &&
     selectedPiece.type === 'king';
+  const hoveredTargetEnemy =
+    isKingInitiatedSafe && hoveredCoord
+      ? pieces.find(
+          (p) =>
+            p.team === 'enemy' &&
+            p.pos.x === hoveredCoord.x &&
+            p.pos.y === hoveredCoord.y,
+        )
+      : undefined;
+  const isKingShieldBreak = Boolean(
+    hoveredTargetEnemy && (hoveredTargetEnemy.hp > 1 || hoveredTargetEnemy.shielded),
+  );
   const isIronKnightSafe =
     Boolean(blastPreview) &&
     selectedPiece?.team === 'player' &&
@@ -86,6 +99,7 @@ export function ReserveDock() {
                 ? ` · ${previewArmoredHits} ARMOR -1 HP`
                 : ''}
               {previewFriendlyKills > 0 ? ` · ${previewFriendlyKills} ALLY LOSS` : ''}
+              {isKingShieldBreak ? ' · SHIELD BREAK' : ''}
               {isKingInitiatedSafe ? ' · KING SAFE' : ''}
               {isIronKnightSafe ? ' · IRON SHIELD' : ''}
               {isModeAttackerSafe ? ' · ATTACKER SAFE' : ''}

@@ -213,6 +213,17 @@ export function resolveDetonation(
 
         // Enemy pieces initiating a capture ALWAYS detonate completely (never surviving their own blast with armor!)
         const isEnemySelfDetonation = !isPlayerInitiated && piece.id === attackerId;
+        // Player King initiating a direct capture shatters ALL shields and armor on the target piece,
+        // preventing unwinnable King-vs-Armored-Piece standoffs!
+        const isDirectPlayerKingStrike =
+          isPlayerInitiated &&
+          attacker.type === 'king' &&
+          current.depth === 0 &&
+          sameCoord(tile, current.center) &&
+          piece.team === 'enemy';
+        if (isDirectPlayerKingStrike) {
+          piece.shielded = false;
+        }
         // Direct player capture right onto an Armored Enemy Queen pierces her shield (2 dmg),
         // while indirect 3x3 splashes still crack 1 HP at a time
         const isDirectPlayerQueenStrike =
@@ -222,11 +233,12 @@ export function resolveDetonation(
           piece.team === 'enemy' &&
           piece.type === 'queen';
 
-        const damage = isEnemySelfDetonation
-          ? piece.hp
-          : isDirectPlayerQueenStrike
-            ? 2
-            : 1;
+        const damage =
+          isEnemySelfDetonation || isDirectPlayerKingStrike
+            ? piece.hp
+            : isDirectPlayerQueenStrike
+              ? 2
+              : 1;
 
         piece.hp -= damage;
         if (piece.hp <= 0) {

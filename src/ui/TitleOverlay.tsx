@@ -1,9 +1,10 @@
-import { ChevronRight, Flame, Layers, Shield, Swords, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, ChevronRight, Flame, Layers, Shield, Swords, Volume2, VolumeX } from 'lucide-react';
 import { useGameStore } from '../store/useGameStore';
 
 export function TitleOverlay() {
   const startGame = useGameStore((s) => s.startGame);
   const setStageSelectOpen = useGameStore((s) => s.setStageSelectOpen);
+  const openRules = useGameStore((s) => s.openRules);
   const launchMode = useGameStore((s) => s.launchMode);
   const setLaunchMode = useGameStore((s) => s.setLaunchMode);
   const blastMode = useGameStore((s) => s.game.blastMode);
@@ -77,18 +78,32 @@ export function TitleOverlay() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                toggleMute();
-              }}
-              aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
-              title={muted ? 'Unmute Audio [M]' : 'Mute Audio [M]'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center border border-[#3E4C61] bg-[#161E2B] text-[#C8D0DD] hover:border-[#C8A258] hover:text-[#FFE7A8] transition-colors cursor-pointer"
-            >
-              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-            </button>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  openRules();
+                }}
+                aria-label="How to Play"
+                title="How to Play"
+                className="flex h-10 w-10 items-center justify-center border border-[#3E4C61] bg-[#161E2B] text-[#C8D0DD] hover:border-[#C8A258] hover:text-[#FFE7A8] transition-colors cursor-pointer"
+              >
+                <BookOpen className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  toggleMute();
+                }}
+                aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
+                title={muted ? 'Unmute Audio [M]' : 'Mute Audio [M]'}
+                className="flex h-10 w-10 items-center justify-center border border-[#3E4C61] bg-[#161E2B] text-[#C8D0DD] hover:border-[#C8A258] hover:text-[#FFE7A8] transition-colors cursor-pointer"
+              >
+                {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <p className="mt-4 text-sm leading-relaxed text-[#B9B4A8]">
@@ -253,8 +268,8 @@ export function TitleOverlay() {
           {/* Section 3: Concise Core Rules Strip (No nested cards, hairline dividers) */}
           <div className="mt-5 border-t border-[#263042] pt-4 text-xs text-[#A9B2C2] space-y-1.5">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="font-mono text-[#D6C296]">King Immunity</span>
-              <span className="text-right">Safe on all player-initiated blasts</span>
+              <span className="font-mono text-[#D6C296]">Royal Decree</span>
+              <span className="text-right">King safe · shatters all target shields</span>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-mono text-[#D6C296]">Armored Queens</span>
