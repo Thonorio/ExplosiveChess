@@ -1,0 +1,47 @@
+appId: com.volatilechess.desktop
+productName: Volatile Chess
+copyright: Copyright © 2026 Volatile Chess Contributors
+electronVersion: 35.0.0
+
+extraMetadata:
+  main: electron/main.cjs
+
+directories:
+  output: release
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  - LICENSE
+
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-win-${arch}.${ext}
+
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+portable:
+  artifactName: ${productName}-${version}-portable.exe
+
+mac:
+  category: public.app-category.strategy-games
+  target:
+    - dmg
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+
+linux:
+  category: Game
+  target:
+    - AppImage
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}

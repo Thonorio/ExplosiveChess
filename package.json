@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/engine/__tests__/engine.test.ts"
+    "test": "tsx --test src/engine/__tests__/engine.test.ts",
+    "desktop:win": "npm run build && npx --yes -p electron@35.0.0 -p electron-builder@26.0.12 electron-builder --config electron-builder.yml --win portable --x64 --publish never"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

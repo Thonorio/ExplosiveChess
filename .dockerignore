@@ -14,3 +14,7 @@ README.md
 LICENSE
 SPEC.md
 bun.lock
+electron
+electron-builder.yml
+.github
+release
