@@ -662,10 +662,23 @@ export function SceneCanvas() {
             });
           } else if (pd.step.damagedPieceIds.length > 0) {
             const livePieces = useGameStore.getState().game.pieces;
+            const savedKing = livePieces.find(
+              (p) =>
+                p.team === 'player' &&
+                p.type === 'king' &&
+                pd.step.damagedPieceIds.includes(p.id),
+            );
             const crackedEnemy = livePieces.find(
               (p) => p.team === 'enemy' && pd.step.damagedPieceIds.includes(p.id),
             );
-            if (crackedEnemy) {
+            if (savedKing) {
+              useGameStore.getState().pushCallout({
+                text: 'AEGIS SAVED',
+                subtext: 'SHIELD SPENT',
+                coord: savedKing.pos,
+                chainIndex: 1,
+              });
+            } else if (crackedEnemy) {
               useGameStore.getState().pushCallout({
                 text: 'ARMOR CRACKED',
                 subtext: `${crackedEnemy.hp} HP LEFT`,

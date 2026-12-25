@@ -791,6 +791,49 @@ test('Armored Enemy Queens are balanced: direct player capture shatters 2-HP shi
   );
 });
 
+test('enemy captures exploding adjacent or via chain near Player King kill the King (gameover), while friendly blasts do not', () => {
+  // 1. Enemy capturing adjacent friendly pawn blasts the Player King and triggers gameover
+  const adjacentEnemyBlast = makeTestState({
+    pieces: [
+      makePiece('p_king', 'player', 'king', 4, 2),
+      makePiece('p_pawn', 'player', 'pawn', 4, 3),
+      makePiece('e_rook', 'enemy', 'rook', 4, 7),
+    ],
+  });
+  const enemyAdjRes = runEnemyTurn(adjacentEnemyBlast);
+  assert.equal(enemyAdjRes.nextState.phase, 'gameover');
+  assert.ok(!enemyAdjRes.nextState.pieces.some((p) => p.id === 'p_king'));
+
+  // 2. Enemy capture triggering a Volatile Core chain next to Player King kills it (gameover)
+  const chainedEnemyBlast = makeTestState({
+    pieces: [
+      makePiece('p_king', 'player', 'king', 4, 2),
+      makePiece('p_pawn', 'player', 'pawn', 2, 3),
+      makePiece('e_rook', 'enemy', 'rook', 2, 7),
+    ],
+    hazards: {
+      [coordKey({ x: 3, y: 3 })]: 'volatile_core',
+    },
+  });
+  const enemyChainRes = runEnemyTurn(chainedEnemyBlast);
+  assert.equal(enemyChainRes.nextState.phase, 'gameover');
+  assert.ok(!enemyChainRes.nextState.pieces.some((p) => p.id === 'p_king'));
+
+  // 3. Once Aegis King is already spent, an enemy splash next to Player King kills it (gameover)
+  const spentAegisState = makeTestState({
+    activeModifiers: ['blast_proof_king'],
+    kingBlastShieldUsed: true,
+    pieces: [
+      makePiece('p_king', 'player', 'king', 4, 2),
+      makePiece('p_pawn', 'player', 'pawn', 4, 3),
+      makePiece('e_rook', 'enemy', 'rook', 4, 7),
+    ],
+  });
+  const spentAegisRes = runEnemyTurn(spentAegisState);
+  assert.equal(spentAegisRes.nextState.phase, 'gameover');
+  assert.ok(!spentAegisRes.nextState.pieces.some((p) => p.id === 'p_king'));
+});
+
 
 
 

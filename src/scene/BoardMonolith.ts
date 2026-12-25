@@ -40,6 +40,46 @@ function applyBoxUVScale(
   return geo;
 }
 
+// Coordinate-aligned UV mapper for the 4 chiseled basalt bezel rails:
+// aligns vertical ashlar stone joints 1:1 with the 8x8 chess tile seams (A-H, 1-8) and keeps edge bevels crisp.
+function applyRailUVs(
+  geo: THREE.BoxGeometry,
+  w: number,
+  h: number,
+  d: number,
+  isSideRail: boolean,
+): THREE.BoxGeometry {
+  const uv = geo.attributes.uv;
+  const length = isSideRail ? d : w;
+  const blockSpan = length / 4.0; // texture contains 4 distinct 1-unit blocks along U (seam every 0.25 U)
+
+  for (let face = 0; face < 6; face += 1) {
+    for (let v = 0; v < 4; v += 1) {
+      const idx = face * 4 + v;
+      const u0 = uv.getX(idx);
+      const v0 = uv.getY(idx);
+
+      if (face === 2 || face === 3) {
+        // +Y (top) / -Y (bottom) faces
+        if (isSideRail) {
+          // Rotate 90 deg so U runs along Z (ranks 1-8) and V spans the rail width
+          uv.setXY(idx, (v0 - 0.5) * blockSpan + 1.0, u0);
+        } else {
+          // U runs along X (files A-H) and V spans the rail depth
+          uv.setXY(idx, (u0 - 0.5) * blockSpan + 1.0, v0);
+        }
+      } else {
+        // Side vertical faces (+X, -X, +Z, -Z): sample central volcanic rock strip without stretching
+        const faceLen = face < 2 ? d : w;
+        const vInset = 0.16 + v0 * Math.min(0.68, (h / 0.72) * 0.68);
+        uv.setXY(idx, (u0 - 0.5) * (faceLen / 4.0) + 1.0, vInset);
+      }
+    }
+  }
+  uv.needsUpdate = true;
+  return geo;
+}
+
 interface TileVisual {
   coord: Coord;
   key: string;
@@ -65,8 +105,10 @@ export class BoardMonolith {
   private darkTileMat: THREE.MeshStandardMaterial;
   private lightTileMat: THREE.MeshStandardMaterial;
   private coreTileMat: THREE.MeshStandardMaterial;
-  private craterTileMat: THREE.MeshStandardMaterial;
-  private rubbleMat: THREE.MeshStandardMaterial;
+  private craterDarkTileMat: THREE.MeshStandardMaterial;
+  private craterLightTileMat: THREE.MeshStandardMaterial;
+  private rubbleDarkMat: THREE.MeshStandardMaterial;
+  private rubbleLightMat: THREE.MeshStandardMaterial;
   private magmaMat: THREE.MeshStandardMaterial;
   private craterGlowMat: THREE.MeshBasicMaterial;
   private coreGlowMat: THREE.MeshBasicMaterial;
@@ -115,41 +157,69 @@ export class BoardMonolith {
       bumpMap: textures.basaltBump,
       bumpScale: 0.032,
     });
-    this.craterTileMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: textures.craterAlbedo,
-      emissive: new THREE.Color(0xff8418),
-      emissiveMap: textures.craterEmissive,
-      emissiveIntensity: 2.55,
-      roughness: 0.42,
-      metalness: 0.04,
-      envMapIntensity: 0.16,
-    });
-    // Broken flat-topped angular dark-basalt floor slabs floating inside molten craters (crisp 3D facet relief!)
-    this.rubbleMat = new THREE.MeshStandardMaterial({
-      color: 0x4b423c,
+    // Polarity-preserving scorched crater materials: keep cool dark basalt vs warm antique-bronze
+    // clearly legible inside every blasted square while blending glowing molten fissures!
+    this.craterDarkTileMat = new THREE.MeshStandardMaterial({
+      color: 0x3e4c5e,
       map: textures.darkTileAlbedo,
-      emissive: new THREE.Color(0x942c06),
-      emissiveIntensity: 0.44,
-      roughness: 0.72,
-      metalness: 0.14,
-      envMapIntensity: 0.28,
+      emissive: new THREE.Color(0xc93b08),
+      emissiveMap: textures.craterEmissive,
+      emissiveIntensity: 0.24,
+      roughness: 0.8,
+      metalness: 0.08,
+      envMapIntensity: 0.24,
+      bumpMap: textures.darkTileBump,
+      bumpScale: 0.044,
+    });
+    this.craterLightTileMat = new THREE.MeshStandardMaterial({
+      color: 0xf2d8a0,
+      map: textures.lightTileAlbedo,
+      emissive: new THREE.Color(0xdc6212),
+      emissiveMap: textures.craterEmissive,
+      emissiveIntensity: 0.19,
+      roughness: 0.5,
+      metalness: 0.36,
+      envMapIntensity: 0.48,
+      bumpMap: textures.lightTileBump,
+      bumpScale: 0.036,
+    });
+    // Color-matched angular stone shards tucked around crater rims (preserving square polarity!)
+    this.rubbleDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4452,
+      map: textures.darkTileAlbedo,
+      emissive: new THREE.Color(0x6e2005),
+      emissiveIntensity: 0.24,
+      roughness: 0.76,
+      metalness: 0.12,
+      envMapIntensity: 0.22,
       bumpMap: textures.basaltBump,
       bumpScale: 0.032,
+      flatShading: true,
+    });
+    this.rubbleLightMat = new THREE.MeshStandardMaterial({
+      color: 0xb99a65,
+      map: textures.lightTileAlbedo,
+      emissive: new THREE.Color(0x702808),
+      emissiveIntensity: 0.18,
+      roughness: 0.58,
+      metalness: 0.3,
+      envMapIntensity: 0.38,
+      bumpMap: textures.lightTileBump,
+      bumpScale: 0.028,
       flatShading: true,
     });
     this.magmaMat = new THREE.MeshStandardMaterial({
       color: 0x5c1a04,
       emissive: new THREE.Color(0xff8c1c),
-      emissiveIntensity: 3.1,
+      emissiveIntensity: 2.8,
       roughness: 0.36,
       metalness: 0.04,
     });
     this.craterGlowMat = new THREE.MeshBasicMaterial({
       map: textures.craterGlowDisc,
-      color: 0xffb83c,
+      color: 0xffa838,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.14,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -188,68 +258,93 @@ export class BoardMonolith {
       polygonOffsetFactor: -2,
     });
 
-    // Chiseled ashlar basalt masonry stone for outer bezel & monumental solid pedestal
+    // Chiseled volcanic ashlar basalt stone for outer bezel, cornerstones & monumental terraced pedestal (Mockup 1!)
     const bezelBasaltMat = new THREE.MeshStandardMaterial({
-      color: 0xd8dde6,
+      color: 0xffffff,
       map: textures.bezelBasaltAlbedo,
-      roughness: 0.78,
-      metalness: 0.1,
-      envMapIntensity: 0.3,
-      bumpMap: textures.basaltBump,
-      bumpScale: 0.042,
+      roughness: 1.0,
+      roughnessMap: textures.bezelBasaltRoughness,
+      metalness: 0.08,
+      envMapIntensity: 0.34,
+      bumpMap: textures.bezelBasaltBump,
+      bumpScale: 0.052,
     });
 
     const cornerStoneMat = new THREE.MeshStandardMaterial({
-      color: 0xd0d6e0,
-      map: textures.bezelBasaltAlbedo,
-      roughness: 0.78,
-      metalness: 0.11,
+      color: 0xffffff,
+      map: textures.cornerStoneAlbedo,
+      roughness: 1.0,
+      roughnessMap: textures.cornerStoneRoughness,
+      metalness: 0.09,
+      envMapIntensity: 0.34,
+      bumpMap: textures.cornerStoneBump,
+      bumpScale: 0.055,
+    });
+
+    const corniceBasaltMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ebf2,
+      map: textures.plinthMasonryAlbedo,
+      roughness: 1.0,
+      roughnessMap: textures.plinthMasonryRoughness,
+      metalness: 0.09,
       envMapIntensity: 0.3,
-      bumpMap: textures.basaltBump,
-      bumpScale: 0.044,
+      bumpMap: textures.plinthMasonryBump,
+      bumpScale: 0.05,
     });
 
     const plinthBasaltMat = new THREE.MeshStandardMaterial({
-      color: 0x9aa4b2,
-      map: textures.bezelBasaltAlbedo,
-      roughness: 0.84,
-      metalness: 0.12,
-      envMapIntensity: 0.25,
-      bumpMap: textures.basaltBump,
-      bumpScale: 0.038,
+      color: 0xc2ccd8,
+      map: textures.plinthMasonryAlbedo,
+      roughness: 1.0,
+      roughnessMap: textures.plinthMasonryRoughness,
+      metalness: 0.1,
+      envMapIntensity: 0.26,
+      bumpMap: textures.plinthMasonryBump,
+      bumpScale: 0.048,
     });
 
     const darkRecessMat = new THREE.MeshStandardMaterial({
-      color: 0x161b22,
-      roughness: 0.9,
-      metalness: 0.15,
+      color: 0x13171e,
+      roughness: 0.92,
+      metalness: 0.12,
+      bumpMap: textures.basaltBump,
+      bumpScale: 0.02,
     });
 
-    // Gleaming brushed antique-gold inner frame & beveled hardware (Mockup 1 exact highlight!)
+    // Forged & weathered brushed antique-bronze inner frame, corner armor & beveled hardware (Mockup 1 exact highlight!)
     const bronzeTrimMat = new THREE.MeshStandardMaterial({
-      color: 0xc6a564,
-      roughness: 0.24,
-      metalness: 0.86,
-      envMapIntensity: 0.82,
-      bumpMap: textures.brassBump,
-      bumpScale: 0.01,
+      color: 0xffefc8,
+      map: textures.bronzeArmorAlbedo,
+      roughness: 0.72,
+      roughnessMap: textures.bronzeArmorRoughness,
+      metalness: 0.85,
+      envMapIntensity: 1.15,
+      bumpMap: textures.bronzeArmorBump,
+      bumpScale: 0.018,
     });
 
     const bronzeDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x80663b,
-      roughness: 0.4,
+      color: 0xc8aa74,
+      map: textures.bronzeArmorAlbedo,
+      roughness: 0.86,
+      roughnessMap: textures.bronzeArmorRoughness,
       metalness: 0.78,
-      envMapIntensity: 0.62,
-      bumpMap: textures.brassBump,
-      bumpScale: 0.008,
+      envMapIntensity: 0.88,
+      bumpMap: textures.bronzeArmorBump,
+      bumpScale: 0.022,
     });
 
     const bronzeEmberMat = new THREE.MeshStandardMaterial({
-      color: 0xa4824a,
-      emissive: new THREE.Color(0x6e3208),
-      emissiveIntensity: 0.38,
-      roughness: 0.36,
-      metalness: 0.76,
+      color: 0xd6b478,
+      map: textures.bronzeArmorAlbedo,
+      emissive: new THREE.Color(0x883c0a),
+      emissiveIntensity: 0.44,
+      roughness: 0.84,
+      roughnessMap: textures.bronzeArmorRoughness,
+      metalness: 0.78,
+      envMapIntensity: 0.85,
+      bumpMap: textures.bronzeArmorBump,
+      bumpScale: 0.018,
     });
 
     const furnaceGlowMat = new THREE.MeshBasicMaterial({
@@ -265,8 +360,10 @@ export class BoardMonolith {
       this.darkTileMat,
       this.lightTileMat,
       this.coreTileMat,
-      this.craterTileMat,
-      this.rubbleMat,
+      this.craterDarkTileMat,
+      this.craterLightTileMat,
+      this.rubbleDarkMat,
+      this.rubbleLightMat,
       this.magmaMat,
       this.craterGlowMat,
       this.coreGlowMat,
@@ -275,6 +372,7 @@ export class BoardMonolith {
       this.craterCrackMat,
       bezelBasaltMat,
       cornerStoneMat,
+      corniceBasaltMat,
       plinthBasaltMat,
       darkRecessMat,
       bronzeTrimMat,
@@ -283,54 +381,61 @@ export class BoardMonolith {
       furnaceGlowMat,
     );
 
-    // 2. Monumental Terraced Basalt Pedestal with Fluted Buttresses & Angled Bronze Chevrons (Mockup 1!)
-    const overhangGeo = applyBoxUVScale(new THREE.BoxGeometry(9.92, 0.24, 9.92), 9.92, 0.24, 9.92, 2.2);
-    const overhang = new THREE.Mesh(overhangGeo, bezelBasaltMat);
-    overhang.position.set(0, -0.25, 0);
+    // 2. Monumental Terraced Basalt Pedestal with Sculpted Overhang Cornice, Fluted Buttresses & Bronze Chevrons (Mockup 1!)
+    const overhangGeo = applyBoxUVScale(new THREE.BoxGeometry(10.02, 0.25, 10.02), 10.02, 0.25, 10.02, 2.4);
+    const overhang = new THREE.Mesh(overhangGeo, corniceBasaltMat);
+    overhang.position.set(0, -0.26, 0);
     overhang.receiveShadow = true;
     this.group.add(overhang);
 
-    // Dark recessed shadow reveal directly beneath the overhanging tabletop slab
-    const shadowRevealGeo = new THREE.BoxGeometry(9.45, 0.16, 9.45);
+    // Stepped lower stone cornice bevel shelf under the tabletop slab (Mockup 1 sculpted outer shoulder!)
+    const corniceStepGeo = applyBoxUVScale(new THREE.BoxGeometry(9.72, 0.13, 9.72), 9.72, 0.13, 9.72, 2.3);
+    const corniceStep = new THREE.Mesh(corniceStepGeo, plinthBasaltMat);
+    corniceStep.position.set(0, -0.43, 0);
+    corniceStep.receiveShadow = true;
+    this.group.add(corniceStep);
+
+    // Dark recessed shadow reveal directly beneath the sculpted cornice
+    const shadowRevealGeo = new THREE.BoxGeometry(9.38, 0.16, 9.38);
     const shadowReveal = new THREE.Mesh(shadowRevealGeo, darkRecessMat);
-    shadowReveal.position.set(0, -0.42, 0);
+    shadowReveal.position.set(0, -0.54, 0);
     this.group.add(shadowReveal);
 
-    const plinthGeo = applyBoxUVScale(new THREE.BoxGeometry(9.58, 0.76, 9.58), 9.58, 0.76, 9.58, 2.2);
+    const plinthGeo = applyBoxUVScale(new THREE.BoxGeometry(9.58, 0.76, 9.58), 9.58, 0.76, 9.58, 2.4);
     const plinth = new THREE.Mesh(plinthGeo, plinthBasaltMat);
-    plinth.position.set(0, -0.78, 0);
+    plinth.position.set(0, -0.84, 0);
     plinth.receiveShadow = true;
     this.group.add(plinth);
 
     // Solid wide monolithic basalt pedestal base descending into the fiery mist (ZERO gaps between legs!)
-    const subPlinthGeo = applyBoxUVScale(new THREE.BoxGeometry(8.92, 3.4, 8.92), 8.92, 3.4, 8.92, 2.4);
+    const subPlinthGeo = applyBoxUVScale(new THREE.BoxGeometry(8.92, 3.4, 8.92), 8.92, 3.4, 8.92, 2.5);
     const subPlinth = new THREE.Mesh(subPlinthGeo, plinthBasaltMat);
-    subPlinth.position.set(0, -2.55, 0);
+    subPlinth.position.set(0, -2.58, 0);
     this.group.add(subPlinth);
 
-    // Sculpted vertical architectural buttress ribs + prominent stepped bronze chevrons flanking Reserve Dock
-    const buttressGeo = applyBoxUVScale(new THREE.BoxGeometry(0.46, 2.3, 0.38), 0.46, 2.3, 0.38, 1.8);
-    const chevHorizGeo = new THREE.BoxGeometry(2.15, 0.13, 0.22);
-    const chevHorizSubGeo = new THREE.BoxGeometry(1.85, 0.065, 0.18);
-    const chevDiagGeo = new THREE.BoxGeometry(1.22, 0.125, 0.22);
-    const chevVertGeo = new THREE.BoxGeometry(0.13, 1.85, 0.22);
+    // Sculpted vertical architectural buttress ribs + prominent stepped forged-bronze chevrons flanking Reserve Dock
+    const buttressGeo = applyBoxUVScale(new THREE.BoxGeometry(0.46, 2.3, 0.38), 0.46, 2.3, 0.38, 1.9);
+    const chevHorizGeo = applyBoxUVScale(new THREE.BoxGeometry(2.15, 0.13, 0.22), 2.15, 0.13, 0.22, 1.15);
+    const chevHorizSubGeo = applyBoxUVScale(new THREE.BoxGeometry(1.85, 0.065, 0.18), 1.85, 0.065, 0.18, 1.15);
+    const chevDiagGeo = applyBoxUVScale(new THREE.BoxGeometry(1.22, 0.125, 0.22), 1.22, 0.125, 0.22, 1.15);
+    const chevVertGeo = applyBoxUVScale(new THREE.BoxGeometry(0.13, 1.85, 0.22), 0.13, 1.85, 0.22, 1.15);
     for (const side of [-1, 1]) {
       // Outer & inner vertical stone buttress columns integrated into the solid monolith
-      const outerButt = new THREE.Mesh(buttressGeo, bezelBasaltMat);
-      outerButt.position.set(side * 3.92, -1.78, 4.46);
-      const innerButt = new THREE.Mesh(buttressGeo, cornerStoneMat);
-      innerButt.position.set(side * 2.28, -1.85, 4.44);
+      const outerButt = new THREE.Mesh(buttressGeo, corniceBasaltMat);
+      outerButt.position.set(side * 3.92, -1.8, 4.46);
+      const innerButt = new THREE.Mesh(buttressGeo, plinthBasaltMat);
+      innerButt.position.set(side * 2.28, -1.86, 4.44);
 
       // Upper stepped antique-bronze chevron inlays framing the Reserve Dock (Mockup 1 exact!)
       const hBar = new THREE.Mesh(chevHorizGeo, bronzeTrimMat);
-      hBar.position.set(side * 3.08, -0.84, 4.78);
+      hBar.position.set(side * 3.08, -0.86, 4.78);
       const hSub = new THREE.Mesh(chevHorizSubGeo, bronzeDarkMat);
-      hSub.position.set(side * 3.08, -0.99, 4.72);
+      hSub.position.set(side * 3.08, -1.01, 4.72);
       const dBar = new THREE.Mesh(chevDiagGeo, bronzeEmberMat);
-      dBar.position.set(side * 1.94, -1.2, 4.66);
+      dBar.position.set(side * 1.94, -1.22, 4.66);
       dBar.rotation.z = side * -0.62;
       const vBar = new THREE.Mesh(chevVertGeo, bronzeEmberMat);
-      vBar.position.set(side * 1.54, -2.12, 4.54);
+      vBar.position.set(side * 1.54, -2.14, 4.54);
 
       this.group.add(outerButt, innerButt, hBar, hSub, dBar, vBar);
     }
@@ -341,16 +446,16 @@ export class BoardMonolith {
     furnaceGlow.position.set(0, -2.35, 4.52);
     this.group.add(furnaceGlow);
 
-    // Recessed continuous incandescent molten lava pool beneath all 64 tiles
+    // Recessed continuous incandescent molten lava pool beneath all 64 tiles (shows cleanly through seams)
     const magmaGeo = new THREE.PlaneGeometry(8.04, 8.04);
     magmaGeo.rotateX(-Math.PI / 2);
     const magmaPlane = new THREE.Mesh(magmaGeo, this.magmaMat);
-    magmaPlane.position.set(0, -0.26, 0);
+    magmaPlane.position.set(0, -0.295, 0);
     this.group.add(magmaPlane);
 
-    // 3. Chiseled Segmented Dark-Slate Coordinate Bezel + Flush Cornerstones + Layered Bronze Armor
-    const railLongGeo = applyBoxUVScale(new THREE.BoxGeometry(8.22, 0.26, 0.72), 8.22, 0.26, 0.72, 1.65);
-    const railSideGeo = applyBoxUVScale(new THREE.BoxGeometry(0.72, 0.26, 8.22), 0.72, 0.26, 8.22, 1.65);
+    // 3. Chiseled Segmented Dark-Basalt Coordinate Bezel (1:1 Ashlar Grid Alignment!) + Cornerstones + Layered Bronze Armor
+    const railLongGeo = applyRailUVs(new THREE.BoxGeometry(8.22, 0.26, 0.72), 8.22, 0.26, 0.72, false);
+    const railSideGeo = applyRailUVs(new THREE.BoxGeometry(0.72, 0.26, 8.22), 0.72, 0.26, 8.22, true);
     const railY = -0.095;
 
     const northRail = new THREE.Mesh(railLongGeo, bezelBasaltMat);
@@ -371,16 +476,16 @@ export class BoardMonolith {
 
     this.group.add(northRail, southRail, westRail, eastRail);
 
-    // 4 Flush Cornerstone Masonry Blocks seamlessly integrated into the outer bezel perimeter
-    const cornerStoneGeo = applyBoxUVScale(new THREE.BoxGeometry(0.76, 0.264, 0.76), 0.76, 0.264, 0.76, 1.5);
-    const cornerRivetGeo = new THREE.CylinderGeometry(0.048, 0.056, 0.032, 6);
+    // 4 Flush Cornerstone Masonry Blocks (1:1 carved plaque UV!) seamlessly integrated into the outer bezel perimeter
+    const cornerStoneGeo = new THREE.BoxGeometry(0.76, 0.264, 0.76);
+    const cornerRivetGeo = new THREE.CylinderGeometry(0.052, 0.062, 0.034, 6);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const block = new THREE.Mesh(cornerStoneGeo, cornerStoneMat);
         block.position.set(sx * 4.44, -0.094, sz * 4.44);
         block.receiveShadow = true;
-        const rivet = new THREE.Mesh(cornerRivetGeo, bronzeDarkMat);
-        rivet.position.set(sx * 4.5, 0.046, sz * 4.5);
+        const rivet = new THREE.Mesh(cornerRivetGeo, bronzeTrimMat);
+        rivet.position.set(sx * 4.5, 0.048, sz * 4.5);
         this.group.add(block, rivet);
       }
     }
@@ -398,10 +503,10 @@ export class BoardMonolith {
     grE.position.set(4.09, -0.1, 0);
     this.group.add(grN, grS, grW, grE);
 
-    const innerBrassLong = new THREE.BoxGeometry(8.14, 0.282, 0.052);
-    const innerBrassSide = new THREE.BoxGeometry(0.052, 0.282, 8.06);
-    const outerInlayLong = new THREE.BoxGeometry(8.38, 0.278, 0.038);
-    const outerInlaySide = new THREE.BoxGeometry(0.038, 0.278, 8.32);
+    const innerBrassLong = applyBoxUVScale(new THREE.BoxGeometry(8.14, 0.282, 0.056), 8.14, 0.282, 0.056, 1.2);
+    const innerBrassSide = applyBoxUVScale(new THREE.BoxGeometry(0.056, 0.282, 8.06), 0.056, 0.282, 8.06, 1.2);
+    const outerInlayLong = applyBoxUVScale(new THREE.BoxGeometry(8.38, 0.278, 0.04), 8.38, 0.278, 0.04, 1.2);
+    const outerInlaySide = applyBoxUVScale(new THREE.BoxGeometry(0.04, 0.278, 8.32), 0.04, 0.278, 8.32, 1.2);
 
     const ibN = new THREE.Mesh(innerBrassLong, bronzeTrimMat);
     ibN.position.set(0, -0.088, -4.045);
@@ -423,8 +528,8 @@ export class BoardMonolith {
     this.group.add(ibN, ibS, ibW, ibE, oiN, oiS, oiW, oiE);
 
     // Outer perimeter antique-bronze stepped bevel lip
-    const outerLipLong = new THREE.BoxGeometry(9.74, 0.14, 0.11);
-    const outerLipSide = new THREE.BoxGeometry(0.11, 0.14, 9.66);
+    const outerLipLong = applyBoxUVScale(new THREE.BoxGeometry(9.74, 0.14, 0.11), 9.74, 0.14, 0.11, 1.25);
+    const outerLipSide = applyBoxUVScale(new THREE.BoxGeometry(0.11, 0.14, 9.66), 0.11, 0.14, 9.66, 1.25);
     const olN = new THREE.Mesh(outerLipLong, bronzeDarkMat);
     olN.position.set(0, -0.155, -4.84);
     const olS = new THREE.Mesh(outerLipLong, bronzeDarkMat);
@@ -435,42 +540,50 @@ export class BoardMonolith {
     olE.position.set(4.84, -0.155, 0);
     this.group.add(olN, olS, olW, olE);
 
-    // Sculpted 2-tier L-shaped bronze corner armor brackets (front-left, front-right, back corners)
-    const cornerFrontBarGeo = new THREE.BoxGeometry(1.9, 0.2, 0.24);
-    const cornerFrontCapGeo = new THREE.BoxGeometry(1.65, 0.08, 0.14);
-    const cornerSideBarGeo = new THREE.BoxGeometry(0.24, 0.2, 1.6);
-    const cornerSideCapGeo = new THREE.BoxGeometry(0.14, 0.08, 1.38);
+    // Sculpted 2-tier L-shaped forged bronze corner armor brackets (front-left, front-right, back corners)
+    const cornerFrontBarGeo = applyBoxUVScale(new THREE.BoxGeometry(1.92, 0.2, 0.24), 1.92, 0.2, 0.24, 1.15);
+    const cornerFrontCapGeo = applyBoxUVScale(new THREE.BoxGeometry(1.72, 0.085, 0.14), 1.72, 0.085, 0.14, 1.15);
+    const cornerSideBarGeo = applyBoxUVScale(new THREE.BoxGeometry(0.24, 0.2, 1.62), 0.24, 0.2, 1.62, 1.15);
+    const cornerSideCapGeo = applyBoxUVScale(new THREE.BoxGeometry(0.14, 0.085, 1.42), 0.14, 0.085, 1.42, 1.15);
+    const cornerJointGeo = applyBoxUVScale(new THREE.BoxGeometry(0.28, 0.22, 0.28), 0.28, 0.22, 0.28, 1.0);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const frontBar = new THREE.Mesh(cornerFrontBarGeo, bronzeDarkMat);
         frontBar.position.set(sx * 4.02, -0.19, sz * 4.9);
         const frontCap = new THREE.Mesh(cornerFrontCapGeo, bronzeTrimMat);
-        frontCap.position.set(sx * 4.02, -0.075, sz * 4.89);
+        frontCap.position.set(sx * 4.02, -0.072, sz * 4.89);
 
         const sideBar = new THREE.Mesh(cornerSideBarGeo, bronzeDarkMat);
         sideBar.position.set(sx * 4.9, -0.19, sz * 4.18);
         const sideCap = new THREE.Mesh(cornerSideCapGeo, bronzeTrimMat);
-        sideCap.position.set(sx * 4.89, -0.075, sz * 4.18);
-        this.group.add(frontBar, frontCap, sideBar, sideCap);
+        sideCap.position.set(sx * 4.89, -0.072, sz * 4.18);
+
+        // Reinforced miter corner cap fusing the front & side bronze L-arms cleanly
+        const joint = new THREE.Mesh(cornerJointGeo, bronzeTrimMat);
+        joint.position.set(sx * 4.91, -0.165, sz * 4.91);
+        this.group.add(frontBar, frontCap, sideBar, sideCap, joint);
       }
     }
 
-    // Stepped 2-tier Mid-Side Bronze Lock Clasps on West & East (iconic Mockup 1 architectural lugs!)
-    const midLugBaseGeo = new THREE.BoxGeometry(0.32, 0.24, 1.12);
-    const midLugCapGeo = new THREE.BoxGeometry(0.24, 0.12, 0.78);
+    // Stepped 3-tier Mid-Side Forged Bronze Lock Clasps on West & East (iconic Mockup 1 architectural lugs!)
+    const midLugBaseGeo = applyBoxUVScale(new THREE.BoxGeometry(0.32, 0.24, 1.14), 0.32, 0.24, 1.14, 1.1);
+    const midLugMidGeo = applyBoxUVScale(new THREE.BoxGeometry(0.27, 0.12, 0.9), 0.27, 0.12, 0.9, 1.1);
+    const midLugCapGeo = applyBoxUVScale(new THREE.BoxGeometry(0.22, 0.075, 0.62), 0.22, 0.075, 0.62, 1.1);
     for (const sx of [-1, 1]) {
       const base = new THREE.Mesh(midLugBaseGeo, bronzeDarkMat);
-      base.position.set(sx * 4.92, -0.15, 0);
+      base.position.set(sx * 4.92, -0.16, 0);
+      const mid = new THREE.Mesh(midLugMidGeo, bronzeDarkMat);
+      mid.position.set(sx * 4.9, -0.03, 0);
       const cap = new THREE.Mesh(midLugCapGeo, bronzeTrimMat);
-      cap.position.set(sx * 4.9, -0.01, 0);
-      this.group.add(base, cap);
+      cap.position.set(sx * 4.89, 0.04, 0);
+      this.group.add(base, mid, cap);
     }
 
     // Front-center recessed architectural deck notch & metallic louver bracket above Reserve Dock!
     const deckBracketGeo = new THREE.BoxGeometry(2.35, 0.18, 0.26);
     const deckBracket = new THREE.Mesh(deckBracketGeo, darkRecessMat);
     deckBracket.position.set(0, -0.17, 4.9);
-    const deckLouverGeo = new THREE.BoxGeometry(1.9, 0.055, 0.12);
+    const deckLouverGeo = applyBoxUVScale(new THREE.BoxGeometry(1.9, 0.055, 0.12), 1.9, 0.055, 0.12, 1.1);
     const deckLouverTop = new THREE.Mesh(deckLouverGeo, bronzeTrimMat);
     deckLouverTop.position.set(0, -0.09, 4.94);
     const deckLouverBot = new THREE.Mesh(deckLouverGeo, bronzeDarkMat);
@@ -527,7 +640,7 @@ export class BoardMonolith {
       map: textures.smokePuff,
       color: 0xe6d4c4,
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.19,
       depthWrite: false,
     });
     const proxyGeo = new THREE.PlaneGeometry(0.99, 0.99);
@@ -581,31 +694,30 @@ export class BoardMonolith {
         }
         this.group.add(coreFrameGroup);
 
-        // Dense angular broken dark-basalt floor chunks floating in the molten pit (8 slabs + shards!)
+        // Rim-hugging shattered stone shards matching tile polarity so the crater center stays crisp and readable
         const rubbleGroup = new THREE.Group();
-        rubbleGroup.position.set(worldPos.x, -0.14, worldPos.z);
+        rubbleGroup.position.set(worldPos.x, -0.115, worldPos.z);
         rubbleGroup.visible = false;
         const seed = (x * 17 + y * 31 + 5) % 19;
+        const rubbleMatForTile = isLight ? this.rubbleLightMat : this.rubbleDarkMat;
         const slabs: ReadonlyArray<[number, number, number, number, number]> = [
-          [-0.27, 0.06, -0.25, 1.24, 0],
-          [0.25, 0.05, -0.22, 1.18, 1],
-          [-0.24, 0.07, 0.26, 1.22, 1],
-          [0.26, 0.05, 0.23, 1.14, 0],
-          [0.02, 0.04, -0.03, 0.98, 2],
-          [-0.04, 0.06, 0.34, 0.92, 2],
-          [-0.34, 0.05, 0.02, 0.86, 2],
-          [0.33, 0.04, -0.01, 0.84, 2],
+          [-0.36, 0.03, -0.35, 0.72, 0],
+          [0.35, 0.025, -0.34, 0.68, 1],
+          [-0.35, 0.03, 0.36, 0.7, 1],
+          [0.36, 0.025, 0.34, 0.66, 0],
+          [0.01, 0.02, -0.4, 0.56, 2],
+          [-0.02, 0.02, 0.4, 0.54, 2],
         ];
         slabs.forEach(([ox, oy, oz, sc, geoType], idx) => {
           const geo =
             geoType === 0 ? slabPentGeo : geoType === 1 ? slabHexGeo : slabShardGeo;
-          const chunk = new THREE.Mesh(geo, this.rubbleMat);
+          const chunk = new THREE.Mesh(geo, rubbleMatForTile);
           chunk.position.set(ox, oy, oz);
-          chunk.scale.set(sc * 1.04, 0.92 + ((seed + idx) % 3) * 0.22, sc * 0.96);
+          chunk.scale.set(sc, 0.42 + ((seed + idx) % 3) * 0.12, sc * 0.92);
           chunk.rotation.set(
-            ((seed + idx * 3) % 5) * 0.16 - 0.32,
+            ((seed + idx * 3) % 5) * 0.12 - 0.24,
             ((seed * 2 + idx * 5) % 7) * 0.88,
-            ((seed + idx * 2) % 5) * 0.16 - 0.32,
+            ((seed + idx * 2) % 5) * 0.12 - 0.24,
           );
           chunk.castShadow = castShadows;
           chunk.receiveShadow = true;
@@ -665,6 +777,7 @@ export class BoardMonolith {
 
     this.disposables.push(
       overhangGeo,
+      corniceStepGeo,
       shadowRevealGeo,
       plinthGeo,
       subPlinthGeo,
@@ -691,7 +804,9 @@ export class BoardMonolith {
       cornerFrontCapGeo,
       cornerSideBarGeo,
       cornerSideCapGeo,
+      cornerJointGeo,
       midLugBaseGeo,
+      midLugMidGeo,
       midLugCapGeo,
       deckBracketGeo,
       deckLouverGeo,
@@ -841,14 +956,16 @@ export class BoardMonolith {
           tile.glowPlane.scale.set(0.66, 0.66, 1);
           tile.glowPlane.visible = true;
         } else if (nextHazard === 'crater') {
-          tile.mesh.material = this.craterTileMat;
-          tile.targetY = -0.34;
+          tile.mesh.material = tile.isLight
+            ? this.craterLightTileMat
+            : this.craterDarkTileMat;
+          tile.targetY = -0.205;
           tile.rubbleGroup.visible = true;
           tile.coreFrameGroup.visible = false;
           tile.smokePlane.visible = (tile.coord.x + tile.coord.y) % 2 === 0;
           tile.glowPlane.material = this.craterGlowMat;
-          tile.glowPlane.position.y = -0.015;
-          tile.glowPlane.scale.set(1.22, 1.22, 1);
+          tile.glowPlane.position.y = -0.05;
+          tile.glowPlane.scale.set(0.92, 0.92, 1);
           tile.glowPlane.visible = true;
         } else {
           tile.mesh.material = tile.isLight ? this.lightTileMat : this.darkTileMat;
@@ -874,14 +991,16 @@ export class BoardMonolith {
       const tile = this.tiles.get(coordKey(c));
       if (!tile) continue;
       tile.currentHazard = 'crater';
-      tile.mesh.material = this.craterTileMat;
-      tile.targetY = -0.34;
+      tile.mesh.material = tile.isLight
+        ? this.craterLightTileMat
+        : this.craterDarkTileMat;
+      tile.targetY = -0.205;
       tile.rubbleGroup.visible = true;
       tile.coreFrameGroup.visible = false;
       tile.smokePlane.visible = (tile.coord.x + tile.coord.y) % 2 === 0;
       tile.glowPlane.material = this.craterGlowMat;
-      tile.glowPlane.position.y = -0.015;
-      tile.glowPlane.scale.set(1.22, 1.22, 1);
+      tile.glowPlane.position.y = -0.05;
+      tile.glowPlane.scale.set(0.92, 0.92, 1);
       tile.glowPlane.visible = true;
     }
     this.rebuildCraterPerimeter();
@@ -898,11 +1017,13 @@ export class BoardMonolith {
   }
 
   public update(dt: number, elapsed: number, cameraPos?: THREE.Vector3): void {
+    const pulse = Math.sin(elapsed * 3.6);
     this.coreTileMat.emissiveIntensity = 1.38 + Math.sin(elapsed * 3.4) * 0.36;
-    this.magmaMat.emissiveIntensity = 2.8 + Math.sin(elapsed * 2.8) * 0.5;
-    this.craterTileMat.emissiveIntensity = 2.4 + Math.sin(elapsed * 3.6) * 0.42;
-    this.craterGlowMat.opacity = 0.66 + Math.sin(elapsed * 4.4) * 0.12;
-    this.craterStripeGlowMat.opacity = 0.48 + Math.sin(elapsed * 5.2) * 0.14;
+    this.magmaMat.emissiveIntensity = 2.5 + Math.sin(elapsed * 2.8) * 0.4;
+    this.craterDarkTileMat.emissiveIntensity = 0.24 + pulse * 0.06;
+    this.craterLightTileMat.emissiveIntensity = 0.19 + pulse * 0.04;
+    this.craterGlowMat.opacity = 0.13 + Math.sin(elapsed * 4.4) * 0.03;
+    this.craterStripeGlowMat.opacity = 0.42 + Math.sin(elapsed * 5.2) * 0.12;
     this.coreGlowMat.opacity = 0.28 + Math.sin(elapsed * 3.4) * 0.1;
 
     const lambda = 1 - Math.exp(-15 * dt);

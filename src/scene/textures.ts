@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import assetBasaltDarkTile from '../assets/images/basalt_dark_tile_1798194394208.jpg';
+import assetBronzeLightTile from '../assets/images/bronze_light_tile_1798194394956.jpg';
+import assetCraterLava from '../assets/images/molten_crater_lava_1798194395694.jpg';
 
 export interface ProceduralTexturePack {
   basaltBump: THREE.CanvasTexture;
@@ -8,6 +11,17 @@ export interface ProceduralTexturePack {
   lightTileAlbedo: THREE.CanvasTexture;
   lightTileBump: THREE.CanvasTexture;
   bezelBasaltAlbedo: THREE.CanvasTexture;
+  bezelBasaltBump: THREE.CanvasTexture;
+  bezelBasaltRoughness: THREE.CanvasTexture;
+  cornerStoneAlbedo: THREE.CanvasTexture;
+  cornerStoneBump: THREE.CanvasTexture;
+  cornerStoneRoughness: THREE.CanvasTexture;
+  plinthMasonryAlbedo: THREE.CanvasTexture;
+  plinthMasonryBump: THREE.CanvasTexture;
+  plinthMasonryRoughness: THREE.CanvasTexture;
+  bronzeArmorAlbedo: THREE.CanvasTexture;
+  bronzeArmorBump: THREE.CanvasTexture;
+  bronzeArmorRoughness: THREE.CanvasTexture;
   ivoryAlbedo: THREE.CanvasTexture;
   ivoryBump: THREE.CanvasTexture;
   obsidianAlbedo: THREE.CanvasTexture;
@@ -27,7 +41,7 @@ export interface ProceduralTexturePack {
   dispose: () => void;
 }
 
-const ASSET_CRATER_LAVA = '/src/assets/images/molten_crater_lava_1798194395694.jpg';
+const ASSET_CRATER_LAVA = assetCraterLava;
 
 function seededNoise(seed: number): () => number {
   let s = seed >>> 0;
@@ -427,89 +441,869 @@ function makeAntiqueBronzeTileMaps(maxAniso: number): {
   return { albedo, bump };
 }
 
-// Non-stretched chiseled ashlar basalt masonry stone for outer bezel & monumental pedestal (1:1 aspect!)
-function makeBezelBasaltAlbedo(maxAniso: number): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const rand = seededNoise(5527);
+interface PbrMapTriplet {
+  albedo: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+  roughness: THREE.CanvasTexture;
+}
 
-  // Weathered charcoal-basalt stone matched to the dark board tiles (warm neutral slate, not navy!)
-  ctx.fillStyle = '#3F444D';
-  ctx.fillRect(0, 0, size, size);
+function loadHtmlImage(url: string, onLoad: (img: HTMLImageElement) => void): void {
+  const img = new Image();
+  img.decoding = 'async';
+  img.onload = () => onLoad(img);
+  img.src = url;
+}
 
-  // Stone tonal variation
-  for (let i = 0; i < 580; i += 1) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const rad = 10 + rand() * 44;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-    g.addColorStop(0, rand() > 0.48 ? 'rgba(116, 122, 134, 0.14)' : 'rgba(14, 16, 20, 0.18)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+// Helper: draw cropped interior of a photographic texture into a destination rect with optional flip
+function drawCroppedSample(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  cropInset: number,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  flipX = false,
+  flipY = false,
+): void {
+  const sx = img.naturalWidth * cropInset;
+  const sy = img.naturalHeight * cropInset;
+  const sw = img.naturalWidth * (1 - cropInset * 2);
+  const sh = img.naturalHeight * (1 - cropInset * 2);
+  ctx.save();
+  ctx.translate(dx + (flipX ? dw : 0), dy + (flipY ? dh : 0));
+  ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
+  ctx.restore();
+}
+
+// Helper: extract high-contrast grayscale relief from an albedo canvas into bump & roughness overlays
+function blendLuminanceIntoRelief(
+  srcCanvas: HTMLCanvasElement,
+  bumpCtx: CanvasRenderingContext2D,
+  roughCtx: CanvasRenderingContext2D,
+  bumpStrength: number,
+  roughInvert: boolean,
+  roughStrength: number,
+): void {
+  const w = srcCanvas.width;
+  const h = srcCanvas.height;
+  const srcData = srcCanvas.getContext('2d')!.getImageData(0, 0, w, h).data;
+
+  const bumpImg = bumpCtx.getImageData(0, 0, w, h);
+  const roughImg = roughCtx.getImageData(0, 0, w, h);
+  const bd = bumpImg.data;
+  const rd = roughImg.data;
+
+  // Compute mean luminance so detail overlay stays zero-centered around mid-height
+  let sum = 0;
+  const count = w * h;
+  for (let i = 0; i < count; i += 1) {
+    const o = i * 4;
+    sum += srcData[o] * 0.299 + srcData[o + 1] * 0.587 + srcData[o + 2] * 0.114;
+  }
+  const mean = sum / count;
+
+  for (let i = 0; i < count; i += 1) {
+    const o = i * 4;
+    const lum = srcData[o] * 0.299 + srcData[o + 1] * 0.587 + srcData[o + 2] * 0.114;
+    const delta = lum - mean;
+
+    const nb = Math.max(0, Math.min(255, bd[o] + delta * bumpStrength));
+    bd[o] = nb;
+    bd[o + 1] = nb;
+    bd[o + 2] = nb;
+
+    const rDelta = (roughInvert ? -delta : delta) * roughStrength;
+    const nr = Math.max(24, Math.min(248, rd[o] + rDelta));
+    rd[o] = nr;
+    rd[o + 1] = nr;
+    rd[o + 2] = nr;
   }
 
-  // Fine mineral grain
-  for (let i = 0; i < 6500; i += 1) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const s = 1 + rand() * 2.5;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(130, 140, 158, 0.08)' : 'rgba(8, 10, 14, 0.14)';
-    ctx.fillRect(x, y, s, s);
-  }
+  bumpCtx.putImageData(bumpImg, 0, 0);
+  roughCtx.putImageData(roughImg, 0, 0);
+}
 
-  // Chiseled architectural stone block joints (clean subtle ashlar grid)
-  const blockSeams = [128, 256, 384];
-  for (const pos of blockSeams) {
-    ctx.strokeStyle = 'rgba(10, 12, 16, 0.72)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(pos, 0);
-    ctx.lineTo(pos, size);
-    ctx.stroke();
+// 1. Chiseled Volcanic Basalt Coordinate Bezel Rail (2048x512 = 4 distinct 1-square ashlar slabs side by side)
+// Aligns carved vertical masonry block seams directly to A-H and 1-8 chess squares with minimal repetition (Mockup 1!)
+function makeBezelBasaltMaps(maxAniso: number): PbrMapTriplet {
+  const width = 2048;
+  const height = 512;
 
-    ctx.strokeStyle = 'rgba(136, 148, 168, 0.22)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(pos + 2, 0);
-    ctx.lineTo(pos + 2, size);
-    ctx.stroke();
-  }
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = width;
+  aCanvas.height = height;
+  const ctx = aCanvas.getContext('2d')!;
 
-  // Carved diagonal rock fractures with crisp edge catchlight
-  for (let i = 0; i < 18; i += 1) {
-    let x = rand() * size;
-    let y = rand() * size;
-    const pts: Array<[number, number]> = [[x, y]];
-    for (let s = 0; s < 4; s += 1) {
-      x += (rand() - 0.5) * 78;
-      y += (rand() - 0.5) * 78;
-      pts.push([x, y]);
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = width;
+  bCanvas.height = height;
+  const bCtx = bCanvas.getContext('2d')!;
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = width;
+  rCanvas.height = height;
+  const rCtx = rCanvas.getContext('2d')!;
+
+  const drawBezelDetails = (slateImg: HTMLImageElement | null) => {
+    const rand = seededNoise(5527);
+
+    // Rich dark volcanic charcoal-basalt base (matches inner dark tiles & Mockup 1)
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
+    baseGrad.addColorStop(0, '#373D47');
+    baseGrad.addColorStop(0.5, '#2E343D');
+    baseGrad.addColorStop(1, '#262B33');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    bCtx.fillStyle = '#848484';
+    bCtx.fillRect(0, 0, width, height);
+
+    // Raw volcanic basalt roughness (~0.80 base matte stone)
+    rCtx.fillStyle = '#CCCCCC';
+    rCtx.fillRect(0, 0, width, height);
+
+    // If high-res photographic volcanic slate is ready, composite 4 distinct flipped/cropped slabs
+    if (slateImg) {
+      const scratch = document.createElement('canvas');
+      scratch.width = width;
+      scratch.height = height;
+      const sCtx = scratch.getContext('2d')!;
+      const variants: ReadonlyArray<[number, boolean, boolean]> = [
+        [0.12, false, false],
+        [0.15, true, true],
+        [0.13, true, false],
+        [0.16, false, true],
+      ];
+      for (let b = 0; b < 4; b += 1) {
+        const [inset, fx, fy] = variants[b];
+        drawCroppedSample(sCtx, slateImg, inset, b * 512, 0, 512, 512, fx, fy);
+      }
+
+      // Blend rich micro-cleavage slate texture cleanly while harmonizing tonal value
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      ctx.drawImage(scratch, 0, 0);
+      ctx.restore();
+
+      // Subtle cool-neutral stone wash so it matches Mockup 1 dark basalt rather than pure black
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = 'rgba(42, 48, 58, 0.34)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      blendLuminanceIntoRelief(scratch, bCtx, rCtx, 1.35, true, 0.72);
     }
-    ctx.strokeStyle = 'rgba(10, 13, 18, 0.8)';
-    ctx.lineWidth = 2.4;
+
+    // Subtle per-block tonal shift across the 4 ashlar slabs
+    const blockTints = [
+      'rgba(130, 142, 160, 0.045)',
+      'rgba(10, 12, 16, 0.055)',
+      'rgba(140, 148, 164, 0.028)',
+      'rgba(12, 15, 20, 0.038)',
+    ];
+    for (let b = 0; b < 4; b += 1) {
+      ctx.fillStyle = blockTints[b];
+      ctx.fillRect(b * 512, 0, 512, height);
+    }
+
+    // Layered mineral mottling & chiseled rock cleavage
+    for (let i = 0; i < 640; i += 1) {
+      const x = rand() * width;
+      const y = rand() * height;
+      const rad = 10 + rand() * 42;
+      const bright = rand() > 0.48;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, bright ? 'rgba(116, 124, 138, 0.085)' : 'rgba(10, 12, 16, 0.13)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+      const bg = bCtx.createRadialGradient(x, y, 0, x, y, rad);
+      bg.addColorStop(0, bright ? 'rgba(160,160,160,0.18)' : 'rgba(92,92,92,0.2)');
+      bg.addColorStop(1, 'rgba(128,128,128,0)');
+      bCtx.fillStyle = bg;
+      bCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+
+    // Fine volcanic pitting & mineral flecks
+    for (let i = 0; i < 9500; i += 1) {
+      const x = rand() * width;
+      const y = rand() * height;
+      const s = 1 + rand() * 2.2;
+      const light = rand() > 0.54;
+      ctx.fillStyle = light ? 'rgba(148, 156, 170, 0.065)' : 'rgba(8, 10, 14, 0.13)';
+      ctx.fillRect(x, y, s, s);
+      bCtx.fillStyle = light ? 'rgba(166,166,166,0.22)' : 'rgba(68,68,68,0.26)';
+      bCtx.fillRect(x, y, s, s);
+    }
+
+    // Carved natural rock fractures & diagonal slate cracks unique per block
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    bCtx.lineCap = 'round';
+    bCtx.lineJoin = 'round';
+    for (let block = 0; block < 4; block += 1) {
+      const bx = block * 512;
+      const crackCount = 3 + (block % 2);
+      for (let c = 0; c < crackCount; c += 1) {
+        let x = bx + 32 + rand() * 448;
+        let y = 36 + rand() * (height - 72);
+        const pts: Array<[number, number]> = [[x, y]];
+        const segs = 4 + Math.floor(rand() * 3);
+        for (let s = 0; s < segs; s += 1) {
+          x = Math.max(bx + 14, Math.min(bx + 498, x + (rand() - 0.5) * 105));
+          y = Math.max(20, Math.min(height - 20, y + (rand() - 0.5) * 90));
+          pts.push([x, y]);
+        }
+
+        ctx.strokeStyle = 'rgba(7, 9, 13, 0.8)';
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(160, 170, 186, 0.26)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        pts.forEach(([px, py], idx) =>
+          idx === 0 ? ctx.moveTo(px + 1.5, py + 1.5) : ctx.lineTo(px + 1.5, py + 1.5),
+        );
+        ctx.stroke();
+
+        bCtx.strokeStyle = '#181818';
+        bCtx.lineWidth = 2.8;
+        bCtx.beginPath();
+        pts.forEach(([px, py], idx) => (idx === 0 ? bCtx.moveTo(px, py) : bCtx.lineTo(px, py)));
+        bCtx.stroke();
+
+        rCtx.strokeStyle = '#F0F0F0';
+        rCtx.lineWidth = 3.0;
+        rCtx.beginPath();
+        pts.forEach(([px, py], idx) => (idx === 0 ? rCtx.moveTo(px, py) : rCtx.lineTo(px, py)));
+        rCtx.stroke();
+      }
+    }
+
+    // Perimeter stone bevel & recessed channel AO along inner/outer rail edges (top & bottom of strip)
+    const edgeGradTop = ctx.createLinearGradient(0, 0, 0, 54);
+    edgeGradTop.addColorStop(0, 'rgba(6, 8, 12, 0.88)');
+    edgeGradTop.addColorStop(0.24, 'rgba(176, 184, 198, 0.28)');
+    edgeGradTop.addColorStop(0.55, 'rgba(130, 140, 156, 0.08)');
+    edgeGradTop.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = edgeGradTop;
+    ctx.fillRect(0, 0, width, 54);
+
+    const edgeGradBot = ctx.createLinearGradient(0, height, 0, height - 56);
+    edgeGradBot.addColorStop(0, 'rgba(6, 8, 12, 0.9)');
+    edgeGradBot.addColorStop(0.26, 'rgba(164, 154, 134, 0.24)');
+    edgeGradBot.addColorStop(0.58, 'rgba(116, 124, 138, 0.06)');
+    edgeGradBot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = edgeGradBot;
+    ctx.fillRect(0, height - 56, width, 56);
+
+    // Subtle warm bronze-dust patina along the rail edges where stone meets bronze trim
+    ctx.fillStyle = 'rgba(142, 116, 72, 0.1)';
+    ctx.fillRect(0, 0, width, 18);
+    ctx.fillRect(0, height - 18, width, 18);
+
+    // Matching carved stone chamfer profile in bump & worn semi-gloss bevel in roughness
+    bCtx.fillStyle = '#141414';
+    bCtx.fillRect(0, 0, width, 10);
+    bCtx.fillRect(0, height - 10, width, 10);
+    bCtx.fillStyle = '#D2D2D2';
+    bCtx.fillRect(0, 10, width, 10);
+    bCtx.fillRect(0, height - 20, width, 10);
+
+    rCtx.fillStyle = '#848484';
+    rCtx.fillRect(0, 8, width, 16);
+    rCtx.fillRect(0, height - 24, width, 16);
+
+    // Deep chiseled vertical ashlar joints at every 512px (aligns 1:1 with A|B|C|D|E|F|G|H and 1-8!)
+    const joints = [0, 512, 1024, 1536, 2048];
+    for (const jx of joints) {
+      const drawSeam = (
+        target: CanvasRenderingContext2D,
+        offsetX: number,
+        color: string,
+        lw: number,
+      ) => {
+        target.strokeStyle = color;
+        target.lineWidth = lw;
+        target.beginPath();
+        for (let y = 0; y <= height; y += 32) {
+          const jitter = y === 0 || y === height ? 0 : Math.sin(y * 0.045 + jx * 0.13) * 1.4;
+          const px = jx + offsetX + jitter;
+          if (y === 0) target.moveTo(px, y);
+          else target.lineTo(px, y);
+        }
+        target.stroke();
+      };
+
+      drawSeam(ctx, 0, 'rgba(6, 8, 12, 0.92)', 7.5);
+      drawSeam(ctx, 5.2, 'rgba(168, 178, 194, 0.34)', 2.4);
+      drawSeam(ctx, -5.2, 'rgba(136, 146, 164, 0.2)', 2.0);
+
+      drawSeam(bCtx, 0, '#101010', 9);
+      drawSeam(bCtx, 6, '#D0D0D0', 3);
+      drawSeam(bCtx, -6, '#BEBEBE', 3);
+
+      drawSeam(rCtx, 0, '#F5F5F5', 9);
+      drawSeam(rCtx, 6, '#8C8C8C', 3.5);
+      drawSeam(rCtx, -6, '#949494', 3.5);
+    }
+
+    // Subtle hand-hewn chipped edge notches along ashlar seams
+    const innerJoints = [512, 1024, 1536];
+    for (let i = 0; i < 18; i += 1) {
+      const jx = innerJoints[i % innerJoints.length];
+      const cy = 28 + rand() * (height - 56);
+      const rw = 5 + rand() * 8;
+      const rh = 6 + rand() * 14;
+      ctx.fillStyle = 'rgba(10, 12, 16, 0.58)';
+      ctx.beginPath();
+      ctx.ellipse(jx + (rand() - 0.5) * 4, cy, rw * 0.55, rh * 0.5, rand() * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+      bCtx.fillStyle = '#242424';
+      bCtx.beginPath();
+      bCtx.ellipse(jx + (rand() - 0.5) * 4, cy, rw * 0.55, rh * 0.5, rand() * 0.6, 0, Math.PI * 2);
+      bCtx.fill();
+    }
+  };
+
+  drawBezelDetails(null);
+
+  const albedo = new THREE.CanvasTexture(aCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.wrapS = THREE.RepeatWrapping;
+  albedo.wrapT = THREE.ClampToEdgeWrapping;
+  albedo.anisotropy = maxAniso;
+  albedo.needsUpdate = true;
+
+  const bump = new THREE.CanvasTexture(bCanvas);
+  bump.wrapS = THREE.RepeatWrapping;
+  bump.wrapT = THREE.ClampToEdgeWrapping;
+  bump.anisotropy = maxAniso;
+  bump.needsUpdate = true;
+
+  const roughness = new THREE.CanvasTexture(rCanvas);
+  roughness.wrapS = THREE.RepeatWrapping;
+  roughness.wrapT = THREE.ClampToEdgeWrapping;
+  roughness.anisotropy = maxAniso;
+  roughness.needsUpdate = true;
+
+  loadHtmlImage(assetBasaltDarkTile, (img) => {
+    drawBezelDetails(img);
+    albedo.needsUpdate = true;
+    bump.needsUpdate = true;
+    roughness.needsUpdate = true;
+  });
+
+  return { albedo, bump, roughness };
+}
+
+// 2. Sculpted 1:1 Cornerstone Basalt Plaque (512x512) with chiseled perimeter bevel & corner recess
+function makeCornerStoneMaps(maxAniso: number): PbrMapTriplet {
+  const size = 512;
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = size;
+  aCanvas.height = size;
+  const ctx = aCanvas.getContext('2d')!;
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d')!;
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rCtx = rCanvas.getContext('2d')!;
+
+  const drawCorner = (slateImg: HTMLImageElement | null) => {
+    const rand = seededNoise(6619);
+
+    const bg = ctx.createLinearGradient(0, 0, size, size);
+    bg.addColorStop(0, '#383E48');
+    bg.addColorStop(0.5, '#2E333C');
+    bg.addColorStop(1, '#242930');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+
+    bCtx.fillStyle = '#848484';
+    bCtx.fillRect(0, 0, size, size);
+
+    rCtx.fillStyle = '#CFCFCF';
+    rCtx.fillRect(0, 0, size, size);
+
+    if (slateImg) {
+      const scratch = document.createElement('canvas');
+      scratch.width = size;
+      scratch.height = size;
+      const sCtx = scratch.getContext('2d')!;
+      drawCroppedSample(sCtx, slateImg, 0.14, 0, 0, size, size, false, true);
+
+      ctx.save();
+      ctx.globalAlpha = 0.8;
+      ctx.drawImage(scratch, 0, 0);
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = 'rgba(42, 48, 58, 0.34)';
+      ctx.fillRect(0, 0, size, size);
+      ctx.restore();
+
+      blendLuminanceIntoRelief(scratch, bCtx, rCtx, 1.35, true, 0.72);
+    }
+
+    // Fine mineral flecks & weathering
+    for (let i = 0; i < 3200; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const s = 1 + rand() * 2.2;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(150, 160, 174, 0.08)' : 'rgba(8, 10, 14, 0.14)';
+      ctx.fillRect(x, y, s, s);
+    }
+
+    // Subtle organic chiseled stone fissures blending naturally with adjacent basalt rail slabs
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let c = 0; c < 4; c += 1) {
+      let x = 42 + rand() * (size - 84);
+      let y = 42 + rand() * (size - 84);
+      const pts: Array<[number, number]> = [[x, y]];
+      for (let s = 0; s < 4; s += 1) {
+        x = Math.max(20, Math.min(size - 20, x + (rand() - 0.5) * 110));
+        y = Math.max(20, Math.min(size - 20, y + (rand() - 0.5) * 110));
+        pts.push([x, y]);
+      }
+      ctx.strokeStyle = 'rgba(7, 9, 13, 0.8)';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(158, 168, 184, 0.24)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) =>
+        idx === 0 ? ctx.moveTo(px + 1.5, py + 1.5) : ctx.lineTo(px + 1.5, py + 1.5),
+      );
+      ctx.stroke();
+
+      bCtx.strokeStyle = '#181818';
+      bCtx.lineWidth = 2.8;
+      bCtx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? bCtx.moveTo(px, py) : bCtx.lineTo(px, py)));
+      bCtx.stroke();
+    }
+
+    // Subtle recessed perimeter step + sunlit upper-left bevel catchlight matching the coordinate rails
+    const inset = 36;
+    ctx.strokeStyle = 'rgba(8, 10, 14, 0.45)';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(inset, inset, size - inset * 2, size - inset * 2);
+
+    ctx.strokeStyle = 'rgba(168, 178, 194, 0.38)';
+    ctx.lineWidth = 4.5;
     ctx.beginPath();
-    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+    ctx.moveTo(10, size - 10);
+    ctx.lineTo(10, 10);
+    ctx.lineTo(size - 10, 10);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(142, 154, 172, 0.28)';
-    ctx.lineWidth = 1.0;
-    ctx.beginPath();
-    pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px + 1.5, py + 1.5) : ctx.lineTo(px + 1.5, py + 1.5)));
-    ctx.stroke();
-  }
+    ctx.strokeStyle = 'rgba(6, 8, 12, 0.92)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, size - 10, size - 10);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 1);
-  tex.anisotropy = maxAniso;
-  tex.needsUpdate = true;
-  return tex;
+    bCtx.strokeStyle = '#101010';
+    bCtx.lineWidth = 12;
+    bCtx.strokeRect(5, 5, size - 10, size - 10);
+    bCtx.strokeStyle = '#D4D4D4';
+    bCtx.lineWidth = 4;
+    bCtx.strokeRect(14, 14, size - 28, size - 28);
+    rCtx.strokeStyle = '#868686';
+    rCtx.lineWidth = 6;
+    rCtx.strokeRect(12, 12, size - 24, size - 24);
+  };
+
+  drawCorner(null);
+
+  const albedo = new THREE.CanvasTexture(aCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.anisotropy = maxAniso;
+  albedo.needsUpdate = true;
+
+  const bump = new THREE.CanvasTexture(bCanvas);
+  bump.anisotropy = maxAniso;
+  bump.needsUpdate = true;
+
+  const roughness = new THREE.CanvasTexture(rCanvas);
+  roughness.anisotropy = maxAniso;
+  roughness.needsUpdate = true;
+
+  loadHtmlImage(assetBasaltDarkTile, (img) => {
+    drawCorner(img);
+    albedo.needsUpdate = true;
+    bump.needsUpdate = true;
+    roughness.needsUpdate = true;
+  });
+
+  return { albedo, bump, roughness };
+}
+
+// 3. Monumental Terraced Pedestal & Overhang Cornice Ashlar Stonework (1024x512 seamless coursed basalt)
+function makePlinthMasonryMaps(maxAniso: number): PbrMapTriplet {
+  const width = 1024;
+  const height = 512;
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = width;
+  aCanvas.height = height;
+  const ctx = aCanvas.getContext('2d')!;
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = width;
+  bCanvas.height = height;
+  const bCtx = bCanvas.getContext('2d')!;
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = width;
+  rCanvas.height = height;
+  const rCtx = rCanvas.getContext('2d')!;
+
+  const drawPlinth = (slateImg: HTMLImageElement | null) => {
+    const rand = seededNoise(9137);
+
+    // Deeper moody dark volcanic obsidian-slate for the monumental cornice & terraced pedestal
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, '#323842');
+    grad.addColorStop(0.55, '#262B33');
+    grad.addColorStop(1, '#1E2229');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, width, height);
+
+    rCtx.fillStyle = '#D6D6D6';
+    rCtx.fillRect(0, 0, width, height);
+
+    if (slateImg) {
+      const scratch = document.createElement('canvas');
+      scratch.width = width;
+      scratch.height = height;
+      const sCtx = scratch.getContext('2d')!;
+      drawCroppedSample(sCtx, slateImg, 0.13, 0, 0, 512, 512, true, false);
+      drawCroppedSample(sCtx, slateImg, 0.13, 512, 0, 512, 512, false, true);
+
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.drawImage(scratch, 0, 0);
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = 'rgba(28, 34, 44, 0.28)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+
+      blendLuminanceIntoRelief(scratch, bCtx, rCtx, 1.45, true, 0.72);
+    }
+
+    // Coursed monumental stone rows (3 horizontal courses with staggered vertical ashlar joints)
+    const courseYs = [0, 170, 342, 512];
+    const rowOffsets = [0, 128, 256];
+    const blockW = 256;
+
+    for (let row = 0; row < 3; row += 1) {
+      const y0 = courseYs[row];
+      const y1 = courseYs[row + 1];
+      const rh = y1 - y0;
+      const xOff = rowOffsets[row];
+
+      for (let col = -1; col <= 4; col += 1) {
+        const bx = col * blockW + xOff;
+        // Subtle per-block shade variation so stacked ashlar masonry reads clearly
+        const tone = (rand() - 0.5) * 26;
+        ctx.fillStyle =
+          tone > 0
+            ? `rgba(132, 144, 162, ${Math.min(0.11, tone / 220)})`
+            : `rgba(6, 8, 12, ${Math.min(0.18, -tone / 140)})`;
+        ctx.fillRect(bx + 4, y0 + 4, blockW - 8, rh - 8);
+
+        // Chiseled upper bevel highlight on every stone block
+        ctx.fillStyle = 'rgba(154, 166, 184, 0.22)';
+        ctx.fillRect(bx + 5, y0 + 5, blockW - 10, 4.5);
+
+        // Deep undercut shadow at the bottom of each stone course
+        ctx.fillStyle = 'rgba(5, 7, 10, 0.72)';
+        ctx.fillRect(bx + 4, y1 - 8, blockW - 8, 6);
+
+        // Bump bevels for each stone block
+        bCtx.fillStyle = '#C8C8C8';
+        bCtx.fillRect(bx + 6, y0 + 6, blockW - 12, 6);
+        bCtx.fillStyle = '#242424';
+        bCtx.fillRect(bx + 4, y1 - 7, blockW - 8, 5);
+
+        // Burnished stone edge roughness
+        rCtx.fillStyle = '#929292';
+        rCtx.fillRect(bx + 5, y0 + 5, blockW - 10, 8);
+
+        // Vertical mortar joint
+        ctx.fillStyle = 'rgba(5, 7, 10, 0.88)';
+        ctx.fillRect(bx - 3, y0, 6, rh);
+        ctx.fillStyle = 'rgba(150, 160, 178, 0.22)';
+        ctx.fillRect(bx + 3.5, y0 + 4, 2.2, rh - 8);
+
+        bCtx.fillStyle = '#101010';
+        bCtx.fillRect(bx - 3.5, y0, 7, rh);
+        rCtx.fillStyle = '#F4F4F4';
+        rCtx.fillRect(bx - 3.5, y0, 7, rh);
+      }
+
+      // Horizontal mortar channel across the entire course
+      ctx.fillStyle = 'rgba(4, 6, 9, 0.92)';
+      ctx.fillRect(0, y0 - 3, width, 6.5);
+      bCtx.fillStyle = '#0E0E0E';
+      bCtx.fillRect(0, y0 - 4, width, 8);
+      rCtx.fillStyle = '#F6F6F6';
+      rCtx.fillRect(0, y0 - 4, width, 8);
+    }
+
+    // Subtle warm furnace dust patina tucked along lower stone bevel crevices
+    for (let i = 0; i < 240; i += 1) {
+      const x = rand() * width;
+      const y = rand() * height;
+      const rad = 10 + rand() * 34;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(134, 82, 38, 0.055)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+
+    // Architectural rock stress fractures across courses
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < 14; i += 1) {
+      let x = rand() * width;
+      let y = rand() * height;
+      const pts: Array<[number, number]> = [[x, y]];
+      for (let s = 0; s < 4; s += 1) {
+        x += (rand() - 0.5) * 95;
+        y += (rand() - 0.5) * 80;
+        pts.push([x, y]);
+      }
+      ctx.strokeStyle = 'rgba(6, 8, 12, 0.82)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
+      ctx.stroke();
+
+      bCtx.strokeStyle = '#181818';
+      bCtx.lineWidth = 2.8;
+      bCtx.beginPath();
+      pts.forEach(([px, py], idx) => (idx === 0 ? bCtx.moveTo(px, py) : bCtx.lineTo(px, py)));
+      bCtx.stroke();
+    }
+  };
+
+  drawPlinth(null);
+
+  const albedo = new THREE.CanvasTexture(aCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.wrapS = THREE.RepeatWrapping;
+  albedo.wrapT = THREE.RepeatWrapping;
+  albedo.anisotropy = maxAniso;
+  albedo.needsUpdate = true;
+
+  const bump = new THREE.CanvasTexture(bCanvas);
+  bump.wrapS = THREE.RepeatWrapping;
+  bump.wrapT = THREE.RepeatWrapping;
+  bump.anisotropy = maxAniso;
+  bump.needsUpdate = true;
+
+  const roughness = new THREE.CanvasTexture(rCanvas);
+  roughness.wrapS = THREE.RepeatWrapping;
+  roughness.wrapT = THREE.RepeatWrapping;
+  roughness.anisotropy = maxAniso;
+  roughness.needsUpdate = true;
+
+  loadHtmlImage(assetBasaltDarkTile, (img) => {
+    drawPlinth(img);
+    albedo.needsUpdate = true;
+    bump.needsUpdate = true;
+    roughness.needsUpdate = true;
+  });
+
+  return { albedo, bump, roughness };
+}
+
+// 4. Forged & Weathered Brushed Antique-Bronze Hardware Maps (512x512 seamless albedo + bump + roughness)
+// Transforms corner L-brackets, mid-side clasps, inner frame, and pedestal chevrons into forged metalwork!
+function makeBronzeArmorMaps(maxAniso: number): PbrMapTriplet {
+  const size = 512;
+
+  const aCanvas = document.createElement('canvas');
+  aCanvas.width = size;
+  aCanvas.height = size;
+  const ctx = aCanvas.getContext('2d')!;
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d')!;
+
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rCtx = rCanvas.getContext('2d')!;
+
+  const drawBronze = (bronzeImg: HTMLImageElement | null) => {
+    const rand = seededNoise(8843);
+
+    // Rich burnished antique champagne-bronze base (harmonized with light tiles & Mockup 1 hardware)
+    const grad = ctx.createLinearGradient(0, 0, size, size);
+    grad.addColorStop(0, '#D2B67C');
+    grad.addColorStop(0.45, '#BA9B62');
+    grad.addColorStop(1, '#9E814D');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+
+    // Burnished satin metallic base roughness (~0.30)
+    rCtx.fillStyle = '#4C4C4C';
+    rCtx.fillRect(0, 0, size, size);
+
+    if (bronzeImg) {
+      const scratch = document.createElement('canvas');
+      scratch.width = size;
+      scratch.height = size;
+      const sCtx = scratch.getContext('2d')!;
+      // Crop cleanly inside the brushed metal center panel (0.24..0.76) in 2x2 mirrored tiles for seamlessness
+      const half = size / 2;
+      drawCroppedSample(sCtx, bronzeImg, 0.24, 0, 0, half, half, false, false);
+      drawCroppedSample(sCtx, bronzeImg, 0.24, half, 0, half, half, true, false);
+      drawCroppedSample(sCtx, bronzeImg, 0.24, 0, half, half, half, false, true);
+      drawCroppedSample(sCtx, bronzeImg, 0.24, half, half, half, half, true, true);
+
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(scratch, 0, 0);
+      ctx.restore();
+
+      blendLuminanceIntoRelief(scratch, bCtx, rCtx, 0.72, true, 0.75);
+    }
+
+    // Fine directional brushed metallic grain
+    for (let y = 0; y < size; y += 2) {
+      const bright = rand() > 0.45;
+      const alpha = 0.032 + rand() * 0.04;
+      ctx.fillStyle = bright ? `rgba(252, 234, 190, ${alpha})` : `rgba(42, 30, 14, ${alpha * 0.85})`;
+      ctx.fillRect(0, y, size, 1.2);
+
+      bCtx.fillStyle = bright ? 'rgba(156,156,156,0.22)' : 'rgba(104,104,104,0.22)';
+      bCtx.fillRect(0, y, size, 1);
+
+      rCtx.fillStyle = bright ? 'rgba(58,58,58,0.22)' : 'rgba(112,112,112,0.2)';
+      rCtx.fillRect(0, y, size, 1);
+    }
+
+    // Subtle weathered oxidation & burnished bronze highlight clouds (clean architectural satin patina)
+    for (let i = 0; i < 110; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const rad = 10 + rand() * 36;
+      const isTarnish = rand() > 0.5;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(
+        0,
+        isTarnish ? 'rgba(34, 24, 12, 0.085)' : 'rgba(252, 236, 194, 0.11)',
+      );
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+      const rg = rCtx.createRadialGradient(x, y, 0, x, y, rad);
+      rg.addColorStop(0, isTarnish ? 'rgba(148,148,148,0.26)' : 'rgba(36,36,36,0.26)');
+      rg.addColorStop(1, 'rgba(76,76,76,0)');
+      rCtx.fillStyle = rg;
+      rCtx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+
+    // Forged micro-hammer dimples & battle wear nicks
+    for (let i = 0; i < 65; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const len = 10 + rand() * 38;
+      const ang = (rand() - 0.5) * 0.45;
+      const x2 = x + Math.cos(ang) * len;
+      const y2 = y + Math.sin(ang) * len;
+
+      ctx.strokeStyle = rand() > 0.4 ? 'rgba(32, 22, 10, 0.32)' : 'rgba(248, 230, 186, 0.28)';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      bCtx.strokeStyle = 'rgba(54, 54, 54, 0.55)';
+      bCtx.lineWidth = 1.3;
+      bCtx.beginPath();
+      bCtx.moveTo(x, y);
+      bCtx.lineTo(x2, y2);
+      bCtx.stroke();
+    }
+
+    // Subtle machined seam lines along hardware panel bands
+    const bandY = [0, 256, 512];
+    for (const by of bandY) {
+      ctx.fillStyle = 'rgba(26, 18, 8, 0.38)';
+      ctx.fillRect(0, by - 1.5, size, 3);
+      ctx.fillStyle = 'rgba(246, 228, 184, 0.24)';
+      ctx.fillRect(0, by + 2, size, 1.5);
+
+      bCtx.fillStyle = '#383838';
+      bCtx.fillRect(0, by - 1.5, size, 3);
+    }
+  };
+
+  drawBronze(null);
+
+  const albedo = new THREE.CanvasTexture(aCanvas);
+  albedo.colorSpace = THREE.SRGBColorSpace;
+  albedo.wrapS = THREE.RepeatWrapping;
+  albedo.wrapT = THREE.RepeatWrapping;
+  albedo.anisotropy = maxAniso;
+  albedo.needsUpdate = true;
+
+  const bump = new THREE.CanvasTexture(bCanvas);
+  bump.wrapS = THREE.RepeatWrapping;
+  bump.wrapT = THREE.RepeatWrapping;
+  bump.anisotropy = maxAniso;
+  bump.needsUpdate = true;
+
+  const roughness = new THREE.CanvasTexture(rCanvas);
+  roughness.wrapS = THREE.RepeatWrapping;
+  roughness.wrapT = THREE.RepeatWrapping;
+  roughness.anisotropy = maxAniso;
+  roughness.needsUpdate = true;
+
+  loadHtmlImage(assetBronzeLightTile, (img) => {
+    drawBronze(img);
+    albedo.needsUpdate = true;
+    bump.needsUpdate = true;
+    roughness.needsUpdate = true;
+  });
+
+  return { albedo, bump, roughness };
 }
 
 // Sculpted veined warm ivory-limestone texture for player chess pieces (eliminates flat plastic white!)
@@ -1028,9 +1822,9 @@ function makeBezelLabelTexture(
     } else {
       ctx.scale(0.95, 0.7);
     }
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.92)';
-    ctx.fillText(labels[i], 0, 3.5);
-    ctx.fillStyle = '#D2BA84';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.94)';
+    ctx.fillText(labels[i], 0, 4);
+    ctx.fillStyle = '#DEC690';
     ctx.fillText(labels[i], 0, 0);
     ctx.restore();
   }
@@ -1053,7 +1847,10 @@ export function createProceduralTexturePack(
 
   const darkTile = makeDarkBasaltTileMaps(maxAniso);
   const lightTile = makeAntiqueBronzeTileMaps(maxAniso);
-  const bezelBasaltAlbedo = makeBezelBasaltAlbedo(maxAniso);
+  const bezelBasalt = makeBezelBasaltMaps(maxAniso);
+  const cornerStone = makeCornerStoneMaps(maxAniso);
+  const plinthMasonry = makePlinthMasonryMaps(maxAniso);
+  const bronzeArmor = makeBronzeArmorMaps(maxAniso);
   const ivory = makeCarvedIvoryMaps(maxAniso);
 
   const obsidian = makeObsidianMaps(maxAniso);
@@ -1087,7 +1884,18 @@ export function createProceduralTexturePack(
     darkTileBump: darkTile.bump,
     lightTileAlbedo: lightTile.albedo,
     lightTileBump: lightTile.bump,
-    bezelBasaltAlbedo,
+    bezelBasaltAlbedo: bezelBasalt.albedo,
+    bezelBasaltBump: bezelBasalt.bump,
+    bezelBasaltRoughness: bezelBasalt.roughness,
+    cornerStoneAlbedo: cornerStone.albedo,
+    cornerStoneBump: cornerStone.bump,
+    cornerStoneRoughness: cornerStone.roughness,
+    plinthMasonryAlbedo: plinthMasonry.albedo,
+    plinthMasonryBump: plinthMasonry.bump,
+    plinthMasonryRoughness: plinthMasonry.roughness,
+    bronzeArmorAlbedo: bronzeArmor.albedo,
+    bronzeArmorBump: bronzeArmor.bump,
+    bronzeArmorRoughness: bronzeArmor.roughness,
     ivoryAlbedo: ivory.albedo,
     ivoryBump: ivory.bump,
     obsidianAlbedo: obsidian.albedo,
@@ -1111,7 +1919,18 @@ export function createProceduralTexturePack(
       darkTile.bump.dispose();
       lightTile.albedo.dispose();
       lightTile.bump.dispose();
-      bezelBasaltAlbedo.dispose();
+      bezelBasalt.albedo.dispose();
+      bezelBasalt.bump.dispose();
+      bezelBasalt.roughness.dispose();
+      cornerStone.albedo.dispose();
+      cornerStone.bump.dispose();
+      cornerStone.roughness.dispose();
+      plinthMasonry.albedo.dispose();
+      plinthMasonry.bump.dispose();
+      plinthMasonry.roughness.dispose();
+      bronzeArmor.albedo.dispose();
+      bronzeArmor.bump.dispose();
+      bronzeArmor.roughness.dispose();
       ivory.albedo.dispose();
       ivory.bump.dispose();
       obsidian.albedo.dispose();
