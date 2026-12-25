@@ -139,7 +139,7 @@ const CURATED_STAGES: CuratedStageBlueprint[] = [
     def: {
       floor: 5,
       name: 'Iron Vanguard',
-      subtitle: 'Armored 2-HP Knights require double blasts to shatter',
+      subtitle: 'Armored 2-HP Knights shrug off splash blasts — take them directly',
       tier: 'Mini-Boss',
       coreCount: 3,
       enemySummary: '2 Armored Knights · 2 Pawns · 2 Rooks',

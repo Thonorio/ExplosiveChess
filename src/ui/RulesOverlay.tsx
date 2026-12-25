@@ -18,8 +18,8 @@ const RULES = [
   },
   {
     num: '03',
-    title: 'Royal Decree — Your King',
-    body: 'Your King takes zero damage from any player-initiated blast, and direct King captures shatter all enemy shields and armor instantly.',
+    title: 'Royal Decree & Shields',
+    body: 'Your King is safe from all player-initiated blasts. Shields and armor only block adjacent explosions—any direct capture shatters them instantly.',
     Icon: Crown,
     accent: 'text-[#FFE29E]',
   },

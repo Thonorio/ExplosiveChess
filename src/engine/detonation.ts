@@ -204,8 +204,10 @@ export function resolveDetonation(
           continue;
         }
 
-        // Indirect blast shield
-        if (piece.shielded && !sameCoord(tile, current.center)) {
+        // Indirect blast shield (only protects against adjacent/chained splash blasts, never direct captures)
+        const isDirectCaptureHit =
+          current.depth === 0 && sameCoord(tile, current.center);
+        if (piece.shielded && !isDirectCaptureHit) {
           piece.shielded = false;
           damagedIds.push(piece.id);
           continue;
@@ -213,32 +215,18 @@ export function resolveDetonation(
 
         // Enemy pieces initiating a capture ALWAYS detonate completely (never surviving their own blast with armor!)
         const isEnemySelfDetonation = !isPlayerInitiated && piece.id === attackerId;
-        // Player King initiating a direct capture shatters ALL shields and armor on the target piece,
-        // preventing unwinnable King-vs-Armored-Piece standoffs!
-        const isDirectPlayerKingStrike =
-          isPlayerInitiated &&
-          attacker.type === 'king' &&
-          current.depth === 0 &&
-          sameCoord(tile, current.center) &&
-          piece.team === 'enemy';
-        if (isDirectPlayerKingStrike) {
+        // Direct capture onto ANY piece strips ALL shields and armor immediately and explodes it
+        // as if it had no shield. Shields/armor ONLY protect from adjacent/indirect blasts
+        // (and from self-detonation for immune player attackers).
+        const isDirectTargetStrike = isDirectCaptureHit && piece.id !== attackerId;
+        if (isDirectTargetStrike) {
           piece.shielded = false;
         }
-        // Direct player capture right onto an Armored Enemy Queen pierces her shield (2 dmg),
-        // while indirect 3x3 splashes still crack 1 HP at a time
-        const isDirectPlayerQueenStrike =
-          isPlayerInitiated &&
-          current.depth === 0 &&
-          sameCoord(tile, current.center) &&
-          piece.team === 'enemy' &&
-          piece.type === 'queen';
 
         const damage =
-          isEnemySelfDetonation || isDirectPlayerKingStrike
+          isEnemySelfDetonation || isDirectTargetStrike
             ? piece.hp
-            : isDirectPlayerQueenStrike
-              ? 2
-              : 1;
+            : 1;
 
         piece.hp -= damage;
         if (piece.hp <= 0) {

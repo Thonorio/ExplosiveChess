@@ -27,7 +27,7 @@ export function ReserveDock() {
     selectedPiece?.team === 'player' &&
     selectedPiece.type === 'king';
   const hoveredTargetEnemy =
-    isKingInitiatedSafe && hoveredCoord
+    blastPreview && hoveredCoord && selectedPiece?.team === 'player'
       ? pieces.find(
           (p) =>
             p.team === 'enemy' &&
@@ -35,7 +35,7 @@ export function ReserveDock() {
             p.pos.y === hoveredCoord.y,
         )
       : undefined;
-  const isKingShieldBreak = Boolean(
+  const isDirectShieldBreak = Boolean(
     hoveredTargetEnemy && (hoveredTargetEnemy.hp > 1 || hoveredTargetEnemy.shielded),
   );
   const isIronKnightSafe =
@@ -99,7 +99,7 @@ export function ReserveDock() {
                 ? ` · ${previewArmoredHits} ARMOR -1 HP`
                 : ''}
               {previewFriendlyKills > 0 ? ` · ${previewFriendlyKills} ALLY LOSS` : ''}
-              {isKingShieldBreak ? ' · SHIELD BREAK' : ''}
+              {isDirectShieldBreak ? ' · SHIELD BREAK' : ''}
               {isKingInitiatedSafe ? ' · KING SAFE' : ''}
               {isIronKnightSafe ? ' · IRON SHIELD' : ''}
               {isModeAttackerSafe ? ' · ATTACKER SAFE' : ''}

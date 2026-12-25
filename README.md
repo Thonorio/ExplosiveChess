@@ -4,6 +4,8 @@
 
 A fast-paced 3D tactical chess roguelike set on an 8×8 dark basalt and antique-bronze monolith. Every capture detonates a **3×3 molten blast**, chaining through **Volatile Cores** to wipe the board in cascading explosions.
 
+> **Project Note:** This repository was created as an exploratory prototype to evaluate and benchmark AI-assisted software development workflows, covering iterative game design, deterministic simulation logic, automated testing, and 3D web rendering.
+
 ## Screenshots
 
 ### Front Page & Mode Select
@@ -22,7 +24,7 @@ A fast-paced 3D tactical chess roguelike set on an 8×8 dark basalt and antique-
 
 - **3×3 Capture Detonations** — Pieces move and capture like classic chess. Every capture triggers a 3×3 blast footprint around the target square.
 - **Volatile Core Chains** — Blasts hitting glowing bronze Cores trigger staggered secondary detonations for multi-kill board wipes. Hover any capture to preview the full chain before committing.
-- **Royal Decree (King Rules)** — Your King never takes damage from any player-initiated explosion or chain. Direct captures initiated by your King shatter **all** shields and armor on the target enemy immediately.
+- **Royal Decree & Shields** — Your King never takes damage from any player-initiated explosion or chain. Shields and armor only protect against adjacent explosions (and immune attacker self-blasts); any direct capture strips all shields and armor instantly.
 - **Two Detonation Rule Modes** — Switch between **Kamikaze Classic** (attacking pieces sacrifice themselves on capture) and **Blast-Proof Squad** (your capturing pieces survive their own blasts while enemies still detonate).
 - **15 Curated Stages + Endless Abyss** — Play through Floors 1–15 with 3-card upgrade drafts after every clear, jump straight to any specific stage, or enter **Endless Abyss (Floor 16+)**.
 - **Reserve Dock** — Press `1–3` to deploy reserve pieces adjacent to your King.

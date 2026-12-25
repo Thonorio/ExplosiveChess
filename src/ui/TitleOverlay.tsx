@@ -269,11 +269,11 @@ export function TitleOverlay() {
           <div className="mt-5 border-t border-[#263042] pt-4 text-xs text-[#A9B2C2] space-y-1.5">
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-mono text-[#D6C296]">Royal Decree</span>
-              <span className="text-right">King safe · shatters all target shields</span>
+              <span className="text-right">King safe on all player-initiated blasts</span>
             </div>
             <div className="flex items-baseline justify-between gap-3">
-              <span className="font-mono text-[#D6C296]">Armored Queens</span>
-              <span className="text-right">Direct capture shatters 2-HP shield</span>
+              <span className="font-mono text-[#D6C296]">Shields &amp; Armor</span>
+              <span className="text-right">Block splash · shattered by direct capture</span>
             </div>
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-mono text-[#D6C296]">Reserve Dock</span>

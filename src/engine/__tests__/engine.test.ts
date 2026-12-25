@@ -362,7 +362,8 @@ test('mechanics fixes: 1-enemy-per-turn, armored recoil (no stacking), pawn open
   const enemyTurnRes = runEnemyTurn(multiEnemyState);
   assert.equal(enemyTurnRes.enemyActions.length, 1);
 
-  // 2. Surviving attacker hitting a 2-HP Armored Rook recoils cleanly instead of stacking on the same square
+  // 2. Direct capture by an Iron Knight onto a 2-HP Armored Rook shatters ALL shields/armor immediately
+  //    and the surviving Iron Knight takes the target square cleanly (no stacking)
   const armorClash = makeTestState({
     activeModifiers: ['blast_proof_knights'],
     pieces: [
@@ -374,10 +375,9 @@ test('mechanics fixes: 1-enemy-per-turn, armored recoil (no stacking), pawn open
   const armorDet = resolveDetonation(armorClash, 'p_knight', { x: 3, y: 4 });
   const kAfter = armorDet.nextPieces.find((p) => p.id === 'p_knight');
   const bossAfter = armorDet.nextPieces.find((p) => p.id === 'e_boss');
-  assert.ok(kAfter && bossAfter);
-  assert.equal(bossAfter!.hp, 1);
-  assert.deepEqual(bossAfter!.pos, { x: 3, y: 4 });
-  assert.deepEqual(kAfter!.pos, { x: 2, y: 2 }); // Recoiled cleanly to origin!
+  assert.ok(kAfter);
+  assert.equal(bossAfter, undefined, 'Direct capture must shatter all armor and destroy the Rook immediately');
+  assert.deepEqual(kAfter!.pos, { x: 3, y: 4 });
 
   // 3. Pawn 2-square opening from rank 1 AND automatic promotion to Queen on rank 7
   const homePawnState = makeTestState({
@@ -754,6 +754,40 @@ test('Armored Enemy Queens are balanced: direct player capture shatters 2-HP shi
   assert.ok(
     !enemySelfDet.nextPieces.some((p) => p.id === 'e_queen'),
     'Armored Enemy Queen must die from her own capture detonation',
+  );
+
+  // 4. ANY direct capture strips ALL shields & armor (even a Pawn capturing a 3-HP shielded enemy),
+  //    and enemy direct captures also shatter shields on player targets — shields ONLY block indirect blasts
+  const pawnDirectVsHeavyShield = makeTestState({
+    pieces: [
+      makePiece('p_king', 'player', 'king', 0, 0),
+      makePiece('p_pawn', 'player', 'pawn', 3, 4),
+      { ...makePiece('e_tank', 'enemy', 'rook', 4, 5, 3), shielded: true },
+      { ...makePiece('e_adj', 'enemy', 'pawn', 5, 5, 1), shielded: true },
+    ],
+  });
+  const pawnDirectDet = resolveDetonation(pawnDirectVsHeavyShield, 'p_pawn', { x: 4, y: 5 });
+  assert.equal(
+    pawnDirectDet.nextPieces.find((p) => p.id === 'e_tank'),
+    undefined,
+    'Pawn direct capture must delete all shields/armor on target and destroy it immediately',
+  );
+  const adjShielded = pawnDirectDet.nextPieces.find((p) => p.id === 'e_adj');
+  assert.ok(adjShielded, 'Adjacent shielded enemy must survive 1 indirect splash hit');
+  assert.equal(adjShielded!.shielded, false);
+
+  const enemyDirectVsShieldedPlayer = makeTestState({
+    pieces: [
+      makePiece('p_king', 'player', 'king', 0, 0),
+      { ...makePiece('p_rook', 'player', 'rook', 4, 4, 2), shielded: true },
+      makePiece('e_rook', 'enemy', 'rook', 4, 7),
+    ],
+  });
+  const enemyDirectDet = resolveDetonation(enemyDirectVsShieldedPlayer, 'e_rook', { x: 4, y: 4 });
+  assert.equal(
+    enemyDirectDet.nextPieces.find((p) => p.id === 'p_rook'),
+    undefined,
+    'Direct capture onto a shielded player piece must strip all shields and destroy it immediately',
   );
 });
 
