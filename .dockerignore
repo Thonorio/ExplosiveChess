@@ -18,3 +18,5 @@ electron
 electron-builder.yml
 .github
 release
+dist-package
+scripts

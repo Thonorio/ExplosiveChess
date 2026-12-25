@@ -73,6 +73,7 @@ docker run --rm -p 3000:80 volatile-chess
 
 Volatile Chess includes a secure Electron wrapper (`electron/main.cjs`) and `electron-builder` configuration so it can run as a standalone offline desktop app (with persistent local high scores and zero open ports).
 
+- **Pre-packaged Bundle:** Download and extract `dist-package/volatile-chess-v0.0.0.zip`, then double-click `play-windows.bat` (Windows) or run `./play.sh` (macOS/Linux).
 - **Automated GitHub Releases:** Open the **Actions → Build Desktop App** workflow to trigger a build anytime, or push a version tag (`git tag v1.0.0 && git push --tags`) to automatically compile and attach a **Windows portable `.exe`**, **Windows installer `.exe`**, **macOS `.dmg`**, and **Linux `.AppImage`** to a GitHub Release.
 - **Build a portable Windows `.exe` locally:**
 
